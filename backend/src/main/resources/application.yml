@@ -8,3 +8,7 @@ spring:
     hibernate:
       naming:
         physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration-ms: 5400000 # 1 tiếng rưỡi
