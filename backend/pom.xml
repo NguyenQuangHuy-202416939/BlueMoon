@@ -96,6 +96,32 @@
 			<artifactId>spring-boot-starter-webmvc-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+
+		<!-- ===== JWT (thư viện jjwt): tạo và kiểm tra token đăng nhập =====
+     		Cả 3 phải cùng version. Dùng ở: common/security/JwtService -->
+
+		<!-- API: các class/hàm mình gọi trong code (Jwts, Keys, Claims) -->
+		<dependency>
+    		<groupId>io.jsonwebtoken</groupId>
+    		<artifactId>jjwt-api</artifactId>
+    		<version>0.12.6</version>
+		</dependency>
+
+		<!-- Phần cài đặt bên dưới (ký, kiểm tra chữ ký), chỉ cần lúc chạy -->
+		<dependency>
+    		<groupId>io.jsonwebtoken</groupId>
+    		<artifactId>jjwt-impl</artifactId>
+    		<version>0.12.6</version>
+    		<scope>runtime</scope>
+		</dependency>
+
+		<!-- Đọc/ghi payload JSON của token, chỉ cần lúc chạy -->
+		<dependency>
+    		<groupId>io.jsonwebtoken</groupId>
+    		<artifactId>jjwt-jackson</artifactId>
+    		<version>0.12.6</version>
+    		<scope>runtime</scope>
+		</dependency>
 	</dependencies>
 
 	<build>
