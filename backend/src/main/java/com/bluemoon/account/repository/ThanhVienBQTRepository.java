@@ -10,4 +10,6 @@ public interface ThanhVienBQTRepository extends JpaRepository<ThanhVienBQT, Stri
     Optional<ThanhVienBQT> findByTenDangNhap(String tenDangNhap);
 
     boolean existsByTenDangNhap(String tenDangNhap);
+
+    Optional<ThanhVienBQT> findTopByOrderByMaTVDesc();
 }
