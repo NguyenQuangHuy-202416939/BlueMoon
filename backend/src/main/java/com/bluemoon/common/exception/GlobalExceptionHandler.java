@@ -30,4 +30,9 @@ public class GlobalExceptionHandler {
                 .findFirst().orElse("Dữ liệu không hợp lệ");
         return ResponseEntity.badRequest().body(ApiError.of(400, msg));
     }
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ApiError> handleBusiness(BusinessException e) {
+        return ResponseEntity.badRequest().body(ApiError.of(400, e.getMessage()));
+    }
 }
