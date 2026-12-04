@@ -25,24 +25,26 @@ export function ConfirmModal({
 
   const confirmBtnClass =
     variant === 'danger'
-      ? 'bg-rose-600 hover:bg-rose-700 focus:ring-rose-500'
+      ? 'bg-[#BE314F] hover:bg-[#A32641] focus:ring-[#BE314F]'
       : variant === 'warning'
-        ? 'bg-amber-600 hover:bg-amber-700 focus:ring-amber-500'
-        : 'bg-[#2563EB] hover:bg-blue-700 focus:ring-blue-500';
+        ? 'bg-[#C9A25B] text-[#092E2F] hover:bg-[#B28B44] focus:ring-[#C9A25B]'
+        : 'bg-[#0B3B3C] hover:bg-[#124E4F] focus:ring-[#0B3B3C]';
 
   const iconBgClass =
     variant === 'danger'
-      ? 'bg-rose-100 text-rose-600'
+      ? 'bg-[#FBECEF] text-[#BE314F] border border-[#F1C4CC]'
       : variant === 'warning'
-        ? 'bg-amber-100 text-amber-600'
-        : 'bg-blue-100 text-[#2563EB]';
+        ? 'bg-[#FDF4E3] text-[#8F6820] border border-[#F2D69E]'
+        : 'bg-[#E6F4EE] text-[#0B5A48] border border-[#B3DEC9]';
+
+  const confirmTextColor = variant === 'warning' ? 'text-[#092E2F]' : 'text-white';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-4">
+    <div className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-stone-950/55 backdrop-blur-[2px] p-4">
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-md rounded-xl bg-white shadow-xl border border-slate-200 p-6 space-y-5"
+        className="animate-modal-in w-full max-w-md rounded-2xl bg-[#FCFBF8] shadow-xl border border-[#D8CFC0] p-6 space-y-5"
       >
         <div className="flex items-start gap-4">
           <div
@@ -57,8 +59,8 @@ export function ConfirmModal({
             </svg>
           </div>
           <div className="space-y-1.5">
-            <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-            <p className="text-sm text-slate-600 leading-relaxed">{description}</p>
+            <h3 className="text-base font-semibold text-[#1C1917]">{title}</h3>
+            <p className="text-sm text-[#57534E] leading-relaxed">{description}</p>
           </div>
         </div>
 
@@ -67,7 +69,7 @@ export function ConfirmModal({
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+            className="rounded-xl border border-[#D8CFC0] bg-white px-4 py-2 text-sm font-medium text-[#44403C] hover:bg-[#F2EDE4] disabled:opacity-50 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.97]"
           >
             {cancelLabel}
           </button>
@@ -75,7 +77,7 @@ export function ConfirmModal({
             type="button"
             disabled={loading}
             onClick={onConfirm}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold text-white focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-60 cursor-pointer transition-colors ${confirmBtnClass}`}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-60 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.97] ${confirmTextColor} ${confirmBtnClass}`}
           >
             {loading ? 'Đang xử lý...' : confirmLabel}
           </button>
