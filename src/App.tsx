@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AccountsSection } from './components/AccountsSection';
-import { DashboardLayout } from './components/DashboardLayout';
+import { DashboardLayout, type NavSection } from './components/DashboardLayout';
 import { LoginPage } from './components/LoginPage';
 import { OverviewSection } from './components/OverviewSection';
 import { ProfileSection } from './components/ProfileSection';
-import type { NavSection } from './components/Sidebar';
+import { CreateAccountModal, TempPasswordModal } from './components/modals/AccountModals';
 import { authService, meService } from './services';
 import type { LoginResponse, MeResponse } from './types/account';
 
@@ -12,6 +12,14 @@ export function App() {
   const [user, setUser] = useState<MeResponse | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
+
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [accountsRefreshKey, setAccountsRefreshKey] = useState(0);
+  const [createdTempPassword, setCreatedTempPassword] = useState<{
+    title: string;
+    username: string;
+    password: string;
+  } | null>(null);
 
   const fetchMe = useCallback(async () => {
     const profile = await meService.getMe();
@@ -44,7 +52,9 @@ export function App() {
   async function handleLoginSuccess(loginRes: LoginResponse) {
     try {
       const profile = await fetchMe();
-      setActiveSection(profile.batBuocDoiMatKhau || loginRes.batBuocDoiMatKhau ? 'profile' : 'overview');
+      setActiveSection(
+        profile.batBuocDoiMatKhau || loginRes.batBuocDoiMatKhau ? 'profile' : 'overview',
+      );
     } catch {
       authService.logout();
       setUser(null);
@@ -55,11 +65,13 @@ export function App() {
     authService.logout();
     setUser(null);
     setActiveSection('overview');
+    setCreateModalOpen(false);
+    setCreatedTempPassword(null);
   }
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center text-sm text-slate-600">
+      <div className="min-h-screen bg-architectural flex items-center justify-center text-sm text-[#57534E]">
         Đang kiểm tra phiên đăng nhập...
       </div>
     );
@@ -73,27 +85,59 @@ export function App() {
     activeSection === 'accounts' && user.vaiTro !== 'ADMIN' ? 'overview' : activeSection;
 
   return (
-    <DashboardLayout
-      user={user}
-      activeSection={effectiveSection}
-      onSelectSection={setActiveSection}
-      onLogout={handleLogout}
-    >
-      {effectiveSection === 'overview' && (
-        <OverviewSection user={user} onNavigate={setActiveSection} />
-      )}
-      {effectiveSection === 'accounts' && user.vaiTro === 'ADMIN' && (
-        <AccountsSection currentUsername={user.tenDangNhap} />
-      )}
-      {effectiveSection === 'profile' && (
-        <ProfileSection
-          user={user}
-          onPasswordChanged={async () => {
-            await fetchMe();
+    <>
+      <DashboardLayout
+        user={user}
+        activeSection={effectiveSection}
+        onSelectSection={setActiveSection}
+        onOpenCreateAccount={() => setCreateModalOpen(true)}
+        onLogout={handleLogout}
+      >
+        {effectiveSection === 'overview' && (
+          <OverviewSection
+            user={user}
+            onNavigate={setActiveSection}
+            refreshKey={accountsRefreshKey}
+            onAccountMutated={() => setAccountsRefreshKey((k) => k + 1)}
+          />
+        )}
+        {effectiveSection === 'accounts' && user.vaiTro === 'ADMIN' && (
+          <AccountsSection currentUsername={user.tenDangNhap} refreshKey={accountsRefreshKey} />
+        )}
+        {effectiveSection === 'profile' && (
+          <ProfileSection
+            user={user}
+            onPasswordChanged={async () => {
+              await fetchMe();
+            }}
+          />
+        )}
+      </DashboardLayout>
+
+      {createModalOpen && user.vaiTro === 'ADMIN' && (
+        <CreateAccountModal
+          onClose={() => setCreateModalOpen(false)}
+          onCreated={(created) => {
+            setCreateModalOpen(false);
+            setAccountsRefreshKey((k) => k + 1);
+            setCreatedTempPassword({
+              title: `Đã tạo tài khoản ${created.account.hoTen} (${created.account.maTV})`,
+              username: created.account.tenDangNhap,
+              password: created.matKhauTamThoi,
+            });
           }}
         />
       )}
-    </DashboardLayout>
+
+      {createdTempPassword && (
+        <TempPasswordModal
+          title={createdTempPassword.title}
+          username={createdTempPassword.username}
+          password={createdTempPassword.password}
+          onClose={() => setCreatedTempPassword(null)}
+        />
+      )}
+    </>
   );
 }
 
