@@ -1,6 +1,6 @@
 package com.bluemoon.common.exception;
 
-import org.springframework.data.crossstore.ChangeSetPersister.NotFoundException;
+import com.bluemoon.common.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
