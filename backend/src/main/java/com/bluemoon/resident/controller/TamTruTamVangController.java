@@ -2,6 +2,7 @@ package com.bluemoon.resident.controller;
 
 import com.bluemoon.resident.dto.TamTruTamVangRequest;
 import com.bluemoon.resident.dto.TamTruTamVangResponse;
+import com.bluemoon.resident.dto.TamTruTamVangStatusRequest;
 import com.bluemoon.resident.service.TamTruTamVangService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -10,7 +11,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/temporary-residences")
@@ -34,11 +34,7 @@ public class TamTruTamVangController {
 
     @PatchMapping("/{maKhaiBao}/status")
     public TamTruTamVangResponse updateStatus(@PathVariable Long maKhaiBao,
-                                              @RequestBody Map<String, String> body) {
-        String trangThai = body.get("trangThai");
-        if (trangThai == null || trangThai.isBlank()) {
-            throw new com.bluemoon.common.exception.BusinessException("Trạng thái mới không được để trống");
-        }
-        return service.updateStatus(maKhaiBao, trangThai);
+                                              @Valid @RequestBody TamTruTamVangStatusRequest request) {
+        return service.updateStatus(maKhaiBao, request.trangThai());
     }
 }

@@ -43,9 +43,9 @@ public class CuDanService {
 
     @Transactional
     public NhanKhauResponse create(String tenDangNhapBQT, NhanKhauRequest request) {
-        if (request.soCCCD() != null && !request.soCCCD().isBlank()
-                && nhanKhauRepository.existsBySoCCCD(request.soCCCD().trim())) {
-            throw new BusinessException("Số CCCD " + request.soCCCD().trim() + " đã tồn tại trong hệ thống");
+        String soCCCD = normalizeBlankToNull(request.soCCCD());
+        if (soCCCD != null && nhanKhauRepository.existsBySoCCCD(soCCCD)) {
+            throw new BusinessException("Số CCCD " + soCCCD + " đã tồn tại trong hệ thống");
         }
 
         NhanKhau nk = new NhanKhau();
@@ -53,9 +53,9 @@ public class CuDanService {
         nk.setHoTen(request.hoTen().trim());
         nk.setNgaySinh(request.ngaySinh());
         nk.setGioiTinh(request.gioiTinh().trim());
-        nk.setSoCCCD(request.soCCCD() != null && !request.soCCCD().isBlank() ? request.soCCCD().trim() : null);
-        nk.setSoDienThoai(request.soDienThoai() != null ? request.soDienThoai().trim() : null);
-        nk.setEmail(request.email() != null ? request.email().trim() : null);
+        nk.setSoCCCD(soCCCD);
+        nk.setSoDienThoai(normalizeBlankToNull(request.soDienThoai()));
+        nk.setEmail(normalizeBlankToNull(request.email()));
 
         NhanKhau saved = nhanKhauRepository.save(nk);
 
@@ -78,8 +78,8 @@ public class CuDanService {
     public NhanKhauResponse update(String maCuDan, NhanKhauRequest request) {
         NhanKhau nk = findNhanKhauOrThrow(maCuDan);
 
-        if (request.soCCCD() != null && !request.soCCCD().isBlank()) {
-            String cccdMoi = request.soCCCD().trim();
+        String cccdMoi = normalizeBlankToNull(request.soCCCD());
+        if (cccdMoi != null) {
             if (!cccdMoi.equals(nk.getSoCCCD()) && nhanKhauRepository.existsBySoCCCD(cccdMoi)) {
                 throw new BusinessException("Số CCCD " + cccdMoi + " đã thuộc về cư dân khác");
             }
@@ -91,8 +91,8 @@ public class CuDanService {
         nk.setHoTen(request.hoTen().trim());
         nk.setNgaySinh(request.ngaySinh());
         nk.setGioiTinh(request.gioiTinh().trim());
-        nk.setSoDienThoai(request.soDienThoai() != null ? request.soDienThoai().trim() : null);
-        nk.setEmail(request.email() != null ? request.email().trim() : null);
+        nk.setSoDienThoai(normalizeBlankToNull(request.soDienThoai()));
+        nk.setEmail(normalizeBlankToNull(request.email()));
 
         return toNhanKhauResponse(nhanKhauRepository.save(nk));
     }
@@ -241,16 +241,17 @@ public class CuDanService {
                     return hoGiaDinhRepository.save(newHgd);
                 });
 
-        boolean isFirstMember = nhanKhauHoGiaDinhRepository.findByHoGiaDinh_MaHGDAndNgayRoiHoIsNull(hgd.getMaHGD()).isEmpty();
+        Optional<NhanKhauHoGiaDinh> existingChuHo = nhanKhauHoGiaDinhRepository
+                .findFirstByHoGiaDinh_MaHGDAndLaChuHoTrueAndNgayRoiHoIsNull(hgd.getMaHGD());
+        if (laChuHo && existingChuHo.isPresent()) {
+            throw new BusinessException("Hộ đã có chủ hộ. Hãy chuyển đến với vai trò thành viên, sau đó ghi biến động Đổi chủ hộ");
+        }
+
+        boolean isFirstMember = existingChuHo.isEmpty()
+                && nhanKhauHoGiaDinhRepository.findByHoGiaDinh_MaHGDAndNgayRoiHoIsNull(hgd.getMaHGD()).isEmpty();
         boolean finalLaChuHo = laChuHo || isFirstMember;
 
         if (finalLaChuHo && !isFirstMember) {
-            nhanKhauHoGiaDinhRepository.findFirstByHoGiaDinh_MaHGDAndLaChuHoTrueAndNgayRoiHoIsNull(hgd.getMaHGD())
-                    .ifPresent(old -> {
-                        old.setLaChuHo(false);
-                        old.setQuanHeVoiChuHo("Thành viên");
-                        nhanKhauHoGiaDinhRepository.save(old);
-                    });
             hgd.setTenHo("Hộ ông/bà " + nk.getHoTen());
             hoGiaDinhRepository.save(hgd);
         }
@@ -305,5 +306,13 @@ public class CuDanService {
 
     public String generateCode(String prefix) {
         return prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+    }
+
+    private String normalizeBlankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

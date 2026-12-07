@@ -2,6 +2,7 @@ package com.bluemoon.resident.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 
 public record TamTruTamVangRequest(
@@ -12,7 +13,11 @@ public record TamTruTamVangRequest(
         String hoTen,
         LocalDate ngaySinh,
         String gioiTinh,
+
+        @Pattern(regexp = "^(\\d{12})?$", message = "Số CCCD phải gồm đúng 12 chữ số")
         String soCCCD,
+
+        @Pattern(regexp = "^((0|\\+84)[0-9]{9})?$", message = "Số điện thoại không hợp lệ (bắt đầu bằng 0 hoặc +84, rồi 9 chữ số)")
         String soDienThoai,
 
         // TAM_TRU hoặc TAM_VANG

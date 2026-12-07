@@ -56,17 +56,17 @@ public class TamTruTamVangService {
                     || request.ngaySinh() == null || request.gioiTinh() == null || request.gioiTinh().isBlank()) {
                 throw new BusinessException("Khai báo tạm trú cho người mới cần nhập đủ: họ tên, ngày sinh, giới tính");
             }
-            if (request.soCCCD() != null && !request.soCCCD().isBlank()
-                    && nhanKhauRepository.existsBySoCCCD(request.soCCCD().trim())) {
-                nhanKhau = nhanKhauRepository.findBySoCCCD(request.soCCCD().trim()).orElseThrow();
+            String soCCCD = normalizeBlankToNull(request.soCCCD());
+            if (soCCCD != null && nhanKhauRepository.existsBySoCCCD(soCCCD)) {
+                nhanKhau = nhanKhauRepository.findBySoCCCD(soCCCD).orElseThrow();
             } else {
                 NhanKhau newNk = new NhanKhau();
                 newNk.setMaCuDan(cuDanService.generateCode("CD"));
                 newNk.setHoTen(request.hoTen().trim());
                 newNk.setNgaySinh(request.ngaySinh());
                 newNk.setGioiTinh(request.gioiTinh().trim());
-                newNk.setSoCCCD(request.soCCCD() != null && !request.soCCCD().isBlank() ? request.soCCCD().trim() : null);
-                newNk.setSoDienThoai(request.soDienThoai() != null ? request.soDienThoai().trim() : null);
+                newNk.setSoCCCD(soCCCD);
+                newNk.setSoDienThoai(normalizeBlankToNull(request.soDienThoai()));
                 nhanKhau = nhanKhauRepository.save(newNk);
             }
         } else {
@@ -87,6 +87,9 @@ public class TamTruTamVangService {
 
     @Transactional
     public TamTruTamVangResponse updateStatus(Long maKhaiBao, String newStatus) {
+        if (newStatus == null || newStatus.isBlank()) {
+            throw new BusinessException("Trạng thái mới không được để trống");
+        }
         String status = newStatus.trim().toUpperCase();
         if (!VALID_STATUSES.contains(status)) {
             throw new BusinessException("Trạng thái khai báo không hợp lệ. Chỉ chấp nhận: " + VALID_STATUSES);
@@ -97,5 +100,13 @@ public class TamTruTamVangService {
 
         khaiBao.setTrangThai(status);
         return TamTruTamVangResponse.from(tamTruTamVangRepository.save(khaiBao));
+    }
+
+    private String normalizeBlankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }
