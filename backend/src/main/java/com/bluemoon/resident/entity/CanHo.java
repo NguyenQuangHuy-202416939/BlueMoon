@@ -18,7 +18,7 @@ public class CanHo {
     @Column(name = "MaCanHo", length = 20)
     private String maCanHo;
 
-    @Column(name = "SoCanHo", nullable = false, length = 10)
+    @Column(name = "SoCanHo", nullable = false, unique = true, length = 10)
     private String soCanHo;
 
     @Column(name = "Tang", nullable = false)

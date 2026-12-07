@@ -15,10 +15,10 @@ public record NhanKhauRequest(
         @NotBlank(message = "Giới tính không được để trống")
         String gioiTinh,
 
-        @Size(max = 20, message = "Số CCCD tối đa 20 ký tự")
+        @Pattern(regexp = "^(\\d{12})?$", message = "Số CCCD phải gồm đúng 12 chữ số")
         String soCCCD,
 
-        @Size(max = 15, message = "Số điện thoại tối đa 15 ký tự")
+        @Pattern(regexp = "^((0|\\+84)[0-9]{9})?$", message = "Số điện thoại không hợp lệ (bắt đầu bằng 0 hoặc +84, rồi 9 chữ số)")
         String soDienThoai,
 
         @Email(message = "Email không đúng định dạng")
