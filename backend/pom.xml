@@ -122,6 +122,13 @@
     		<version>0.12.6</version>
     		<scope>runtime</scope>
 		</dependency>
+
+		<!-- Xuất Excel (.xlsx) cho danh sách cư dân, tạm trú/tạm vắng, danh sách nợ -->
+		<dependency>
+			<groupId>org.apache.poi</groupId>
+			<artifactId>poi-ooxml</artifactId>
+			<version>5.5.1</version>
+		</dependency>
 	</dependencies>
 
 	<build>
