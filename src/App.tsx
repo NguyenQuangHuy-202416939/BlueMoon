@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AccountsSection } from './components/AccountsSection';
+import { ApartmentsSection } from './components/ApartmentsSection';
 import { DashboardLayout, type NavSection } from './components/DashboardLayout';
 import { LoginPage } from './components/LoginPage';
 import { OverviewSection } from './components/OverviewSection';
 import { ProfileSection } from './components/ProfileSection';
+import { ResidentsSection } from './components/ResidentsSection';
+import { TemporaryResidencesSection } from './components/TemporaryResidencesSection';
 import { CreateAccountModal, TempPasswordModal } from './components/modals/AccountModals';
 import { authService, meService } from './services';
 import type { LoginResponse, MeResponse } from './types/account';
@@ -81,8 +84,18 @@ export function App() {
     return <LoginPage onLoginSuccess={(res) => void handleLoginSuccess(res)} />;
   }
 
+  const canViewResidentModules =
+    user.vaiTro === 'QUAN_LY_DAN_CU' || user.vaiTro === 'TRUONG_BQT';
+  const canEditResidentModules = user.vaiTro === 'QUAN_LY_DAN_CU';
+
   const effectiveSection: NavSection =
-    activeSection === 'accounts' && user.vaiTro !== 'ADMIN' ? 'overview' : activeSection;
+    (activeSection === 'accounts' && user.vaiTro !== 'ADMIN') ||
+    ((activeSection === 'apartments' ||
+      activeSection === 'residents' ||
+      activeSection === 'temporary-residences') &&
+      !canViewResidentModules)
+      ? 'overview'
+      : activeSection;
 
   return (
     <>
@@ -103,6 +116,15 @@ export function App() {
         )}
         {effectiveSection === 'accounts' && user.vaiTro === 'ADMIN' && (
           <AccountsSection currentUsername={user.tenDangNhap} refreshKey={accountsRefreshKey} />
+        )}
+        {effectiveSection === 'apartments' && canViewResidentModules && (
+          <ApartmentsSection canEdit={canEditResidentModules} />
+        )}
+        {effectiveSection === 'residents' && canViewResidentModules && (
+          <ResidentsSection canEdit={canEditResidentModules} />
+        )}
+        {effectiveSection === 'temporary-residences' && canViewResidentModules && (
+          <TemporaryResidencesSection canEdit={canEditResidentModules} />
         )}
         {effectiveSection === 'profile' && (
           <ProfileSection

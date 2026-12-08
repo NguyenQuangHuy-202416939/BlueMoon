@@ -21,6 +21,8 @@ Cấu hình trong `com.bluemoon.common.security.SecurityConfig`:
 - **Phân quyền truy cập:**
   - `POST /api/auth/login` — Công khai (`permitAll`)
   - `/api/admin/**` — Chỉ dành cho vai trò `ADMIN` (`hasRole("ADMIN")`)
+  - `GET /api/apartments/**`, `GET /api/residents/**`, `GET /api/temporary-residences/**` — Dành cho `QUAN_LY_DAN_CU` và `TRUONG_BQT`
+  - `POST`/`PUT`/`PATCH`/`DELETE` trên `/api/apartments/**`, `/api/residents/**`, `/api/temporary-residences/**` — Chỉ dành cho `QUAN_LY_DAN_CU`
   - Tất cả các endpoint còn lại — Yêu cầu đã xác thực (`authenticated`)
 
 ---
@@ -110,6 +112,20 @@ Các lỗi bảo mật (`SecurityErrorWriter`) và lỗi ứng dụng (`GlobalEx
 | Quản trị (`/api/admin`) | `POST` | `/api/admin/accounts` | `ADMIN` | Tạo tài khoản BQT mới |
 | Quản trị (`/api/admin`) | `PATCH` | `/api/admin/accounts/{maTV}/lock` | `ADMIN` | Khóa hoặc mở khóa tài khoản |
 | Quản trị (`/api/admin`) | `POST` | `/api/admin/accounts/{maTV}/reset-password` | `ADMIN` | Đặt lại mật khẩu tạm thời cho tài khoản |
+| Căn hộ (`/api/apartments`) | `GET` | `/api/apartments` | `QUAN_LY_DAN_CU`, `TRUONG_BQT` | Tìm kiếm / lọc danh sách căn hộ |
+| Căn hộ (`/api/apartments`) | `GET` | `/api/apartments/{maCanHo}` | `QUAN_LY_DAN_CU`, `TRUONG_BQT` | Xem chi tiết căn hộ, hộ gia đình và nhân khẩu |
+| Căn hộ (`/api/apartments`) | `POST` | `/api/apartments` | `QUAN_LY_DAN_CU` | Thêm căn hộ mới (`soCanHo` duy nhất) |
+| Căn hộ (`/api/apartments`) | `PUT` | `/api/apartments/{maCanHo}` | `QUAN_LY_DAN_CU` | Cập nhật thông tin căn hộ |
+| Căn hộ (`/api/apartments`) | `PATCH` | `/api/apartments/{maCanHo}/status` | `QUAN_LY_DAN_CU` | Đổi trạng thái căn hộ (`DANG_O`, `TRONG`, `CHO_THUE`, `NGUNG_SU_DUNG`) |
+| Cư dân (`/api/residents`) | `GET` | `/api/residents` | `QUAN_LY_DAN_CU`, `TRUONG_BQT` | Tìm kiếm / lọc danh sách nhân khẩu |
+| Cư dân (`/api/residents`) | `GET` | `/api/residents/{maCuDan}` | `QUAN_LY_DAN_CU`, `TRUONG_BQT` | Xem chi tiết nhân khẩu |
+| Cư dân (`/api/residents`) | `POST` | `/api/residents` | `QUAN_LY_DAN_CU` | Thêm nhân khẩu mới (tùy chọn xếp căn hộ ngay) |
+| Cư dân (`/api/residents`) | `PUT` | `/api/residents/{maCuDan}` | `QUAN_LY_DAN_CU` | Cập nhật thông tin cá nhân nhân khẩu |
+| Biến động (`/api/residents`) | `POST` | `/api/residents/movements` | `QUAN_LY_DAN_CU` | Ghi nhận biến động (`CHUYEN_DEN`, `CHUYEN_DI`, `DOI_CHU_HO`) |
+| Biến động (`/api/residents`) | `GET` | `/api/residents/movements` | `QUAN_LY_DAN_CU`, `TRUONG_BQT` | Xem lịch sử biến động toàn bộ hoặc theo `maCuDan` |
+| Tạm trú/vắng (`/api/temporary-residences`) | `GET` | `/api/temporary-residences` | `QUAN_LY_DAN_CU`, `TRUONG_BQT` | Tra cứu danh sách phiếu tạm trú / tạm vắng |
+| Tạm trú/vắng (`/api/temporary-residences`) | `POST` | `/api/temporary-residences` | `QUAN_LY_DAN_CU` | Lập phiếu tạm trú / tạm vắng mới |
+| Tạm trú/vắng (`/api/temporary-residences`) | `PATCH` | `/api/temporary-residences/{maKhaiBao}/status` | `QUAN_LY_DAN_CU` | Cập nhật trạng thái phiếu (`HIEU_LUC`, `HET_HAN`, `DA_HUY`) |
 
 ---
 

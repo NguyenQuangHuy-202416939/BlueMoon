@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { MeResponse } from '../types/account';
+import type { MeResponse, VaiTro } from '../types/account';
 import { VAI_TRO_BADGES, VAI_TRO_LABELS, getAvatarToneClass } from '../constants/labels';
 import { BlueMoonLogo } from './ui/BlueMoonLogo';
 
-export type NavSection = 'overview' | 'accounts' | 'profile';
+export type NavSection =
+  | 'overview'
+  | 'accounts'
+  | 'apartments'
+  | 'residents'
+  | 'temporary-residences'
+  | 'profile';
 
 interface DashboardLayoutProps {
   user: MeResponse;
@@ -17,12 +23,19 @@ interface DashboardLayoutProps {
 interface NavItem {
   id: NavSection;
   label: string;
-  adminOnly?: boolean;
+  roles?: VaiTro[];
 }
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Tổng quan' },
-  { id: 'accounts', label: 'Tài khoản BQT', adminOnly: true },
+  { id: 'accounts', label: 'Tài khoản BQT', roles: ['ADMIN'] },
+  { id: 'apartments', label: 'Căn hộ', roles: ['QUAN_LY_DAN_CU', 'TRUONG_BQT'] },
+  { id: 'residents', label: 'Cư dân & Biến động', roles: ['QUAN_LY_DAN_CU', 'TRUONG_BQT'] },
+  {
+    id: 'temporary-residences',
+    label: 'Tạm trú / Tạm vắng',
+    roles: ['QUAN_LY_DAN_CU', 'TRUONG_BQT'],
+  },
   { id: 'profile', label: 'Hồ sơ & Bảo mật' },
 ];
 
@@ -46,7 +59,9 @@ export function DashboardLayout({
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const isAdmin = user.vaiTro === 'ADMIN';
-  const visibleItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const visibleItems = NAV_ITEMS.filter(
+    (item) => !item.roles || item.roles.includes(user.vaiTro),
+  );
 
   useEffect(() => {
     function handleScroll() {
