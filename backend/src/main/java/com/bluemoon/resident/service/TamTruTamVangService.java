@@ -16,6 +16,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
+import com.bluemoon.common.util.ExcelExporter;
+import java.util.ArrayList;
+import java.util.Arrays;
 @Service
 @RequiredArgsConstructor
 public class TamTruTamVangService {
@@ -32,7 +35,7 @@ public class TamTruTamVangService {
         String typeFilter = (loaiKhaiBao != null && !loaiKhaiBao.isBlank()) ? loaiKhaiBao.trim().toUpperCase() : null;
         String statusFilter = (trangThai != null && !trangThai.isBlank()) ? trangThai.trim().toUpperCase() : null;
 
-        return tamTruTamVangRepository.searchTamTruTamVang(typeFilter, statusFilter, keyword).stream()
+        return tamTruTamVangRepository.searchTamTruTamVang(typeFilter, statusFilter, keyword, LocalDate.now()).stream()
                 .map(TamTruTamVangResponse::from)
                 .toList();
     }
@@ -80,7 +83,7 @@ public class TamTruTamVangService {
         khaiBao.setNgayKetThuc(request.ngayKetThuc());
         khaiBao.setDiaChiLienQuan(request.diaChiLienQuan().trim());
         khaiBao.setLyDo(request.lyDo().trim());
-        khaiBao.setTrangThai(request.ngayKetThuc().isBefore(LocalDate.now()) ? "HET_HAN" : "HIEU_LUC");
+        khaiBao.setTrangThai("HIEU_LUC"); // chỉ DA_HUY mới có nghĩa trong DB; trạng thái thật tính từ ngày
 
         return TamTruTamVangResponse.from(tamTruTamVangRepository.save(khaiBao));
     }
@@ -102,11 +105,66 @@ public class TamTruTamVangService {
         return TamTruTamVangResponse.from(tamTruTamVangRepository.save(khaiBao));
     }
 
+        /**
+     * Sửa ngày kết thúc: rút ngắn khi người dân về sớm, hoặc gia hạn.
+     * Phiếu đã hủy thì không sửa. Trạng thái HIEU_LUC/HET_HAN tự tính lại từ ngày mới.
+     */
+    @Transactional
+    public TamTruTamVangResponse updateEndDate(Long maKhaiBao, LocalDate ngayKetThucMoi) {
+        TamTruTamVang khaiBao = tamTruTamVangRepository.findById(maKhaiBao)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy phiếu khai báo tạm trú/tạm vắng #" + maKhaiBao));
+
+        if ("DA_HUY".equals(khaiBao.getTrangThai())) {
+            throw new BusinessException("Phiếu đã hủy, không thể sửa ngày kết thúc");
+        }
+        if (ngayKetThucMoi.isBefore(khaiBao.getNgayBatDau())) {
+            throw new BusinessException("Ngày kết thúc không được nhỏ hơn ngày bắt đầu");
+        }
+
+        khaiBao.setNgayKetThuc(ngayKetThucMoi);
+        return TamTruTamVangResponse.from(tamTruTamVangRepository.save(khaiBao));
+    }
+
     private String normalizeBlankToNull(String value) {
         if (value == null) {
             return null;
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+        /** Xuất danh sách tạm trú/tạm vắng ra Excel, cùng bộ lọc với search(). Trạng thái đã tính từ ngày. */
+    @Transactional(readOnly = true)
+    public byte[] exportExcel(String loaiKhaiBao, String trangThai, String keyword) {
+        List<TamTruTamVangResponse> list = search(loaiKhaiBao, trangThai, keyword);
+
+        List<String> headers = List.of("STT", "Mã cư dân", "Họ tên", "Số CCCD", "Số điện thoại",
+                "Loại khai báo", "Từ ngày", "Đến ngày", "Địa chỉ liên quan", "Lý do", "Trạng thái");
+
+        List<List<Object>> rows = new ArrayList<>();
+        int stt = 1;
+        for (TamTruTamVangResponse r : list) {
+            rows.add(Arrays.asList(stt++, r.maCuDan(), r.hoTen(), r.soCCCD(), r.soDienThoai(),
+                    nhanLoai(r.loaiKhaiBao()), r.ngayBatDau(), r.ngayKetThuc(),
+                    r.diaChiLienQuan(), r.lyDo(), nhanTrangThai(r.trangThai())));
+        }
+        return ExcelExporter.export("Tạm trú - tạm vắng", headers, rows);
+    }
+
+    private String nhanLoai(String loai) {
+        return switch (loai) {
+            case "TAM_TRU" -> "Tạm trú";
+            case "TAM_VANG" -> "Tạm vắng";
+            default -> loai;
+        };
+    }
+
+    private String nhanTrangThai(String trangThai) {
+        return switch (trangThai) {
+            case "HIEU_LUC" -> "Hiệu lực";
+            case "HET_HAN" -> "Hết hạn";
+            case "DA_HUY" -> "Đã hủy";
+            default -> trangThai;
+        };
     }
 }

@@ -28,7 +28,7 @@ public record TamTruTamVangResponse(
                 t.getNgayKetThuc(),
                 t.getDiaChiLienQuan(),
                 t.getLyDo(),
-                t.getTrangThai()
+                t.tinhTrangThai(LocalDate.now())
         );
     }
 }

@@ -16,6 +16,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.bluemoon.common.util.ExcelExporter;
+import java.util.ArrayList;
+import java.util.Arrays;
+
 @Service
 @RequiredArgsConstructor
 public class CuDanService {
@@ -39,6 +43,26 @@ public class CuDanService {
     public NhanKhauResponse getById(String maCuDan) {
         NhanKhau nk = findNhanKhauOrThrow(maCuDan);
         return toNhanKhauResponse(nk);
+    }
+
+        /** Xuất danh sách cư dân ra Excel, cùng bộ lọc với search(). Dùng khi cơ quan chức năng yêu cầu. */
+    @Transactional(readOnly = true)
+    public byte[] exportExcel(String keyword, String maCanHo, Boolean dangCuTru) {
+        List<NhanKhauResponse> list = search(keyword, maCanHo, dangCuTru);
+
+        List<String> headers = List.of("STT", "Mã cư dân", "Họ tên", "Ngày sinh", "Giới tính",
+                "Số CCCD", "Số điện thoại", "Email", "Số căn hộ", "Quan hệ với chủ hộ",
+                "Chủ hộ", "Ngày vào hộ");
+
+        List<List<Object>> rows = new ArrayList<>();
+        int stt = 1;
+        for (NhanKhauResponse r : list) {
+            boolean dangCuTruTaiCan = r.soCanHo() != null;
+            rows.add(Arrays.asList(stt++, r.maCuDan(), r.hoTen(), r.ngaySinh(), r.gioiTinh(),
+                    r.soCCCD(), r.soDienThoai(), r.email(), r.soCanHo(), r.quanHeVoiChuHo(),
+                    dangCuTruTaiCan ? r.laChuHo() : null, r.ngayThamGia()));
+        }
+        return ExcelExporter.export("Cư dân", headers, rows);
     }
 
     @Transactional
