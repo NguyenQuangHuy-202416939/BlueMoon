@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { adminAccountService } from '../services';
+import {
+  adminAccountService,
+  apartmentService,
+  residentService,
+  temporaryResidenceService,
+} from '../services';
 import type { AccountResponse, MeResponse, VaiTro } from '../types/account';
+import type {
+  CanHoResponse,
+  NhanKhauResponse,
+  TamTruTamVangResponse,
+} from '../types/resident';
 import {
   TRANG_THAI_BADGES,
   TRANG_THAI_LABELS,
@@ -62,6 +72,37 @@ export function OverviewSection({
 
   const tableAreaRef = useRef<HTMLDivElement>(null);
   const isAdmin = user.vaiTro === 'ADMIN';
+  const canViewResidentModules =
+    user.vaiTro === 'QUAN_LY_DAN_CU' || user.vaiTro === 'TRUONG_BQT';
+
+  const [residentStats, setResidentStats] = useState<{
+    apartments: CanHoResponse[];
+    residents: NhanKhauResponse[];
+    tempResidences: TamTruTamVangResponse[];
+  } | null>(null);
+  const [loadingResidentStats, setLoadingResidentStats] = useState(false);
+
+  const loadResidentStats = useCallback(async () => {
+    if (!canViewResidentModules) return;
+    setLoadingResidentStats(true);
+    try {
+      const [apartments, residents, tempResidences] = await Promise.all([
+        apartmentService.search(),
+        residentService.search(),
+        temporaryResidenceService.search(),
+      ]);
+      setResidentStats({ apartments, residents, tempResidences });
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setLoadingResidentStats(false);
+    }
+  }, [canViewResidentModules, toast]);
+
+  useEffect(() => {
+    if (!canViewResidentModules) return;
+    void loadResidentStats();
+  }, [canViewResidentModules, loadResidentStats]);
 
   const loadStats = useCallback(async () => {
     if (!isAdmin) return;
@@ -153,57 +194,193 @@ export function OverviewSection({
     .slice(0, 8);
 
   if (!isAdmin) {
+    const apartments = residentStats?.apartments ?? [];
+    const residents = residentStats?.residents ?? [];
+    const tempResidences = residentStats?.tempResidences ?? [];
+
+    const totalApartments = apartments.length;
+    const occupiedApartments = apartments.filter((a) => a.trangThai === 'DANG_O').length;
+    const activeResidents = residents.filter((r) => Boolean(r.maCanHo)).length;
+    const activeTemp = tempResidences.filter((t) => t.trangThai === 'HIEU_LUC').length;
+
     return (
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        <HeroCard
-          user={user}
-          isAdmin={false}
-          totalCount={0}
-          activeCount={0}
-          loading={false}
-          onNavigate={onNavigate}
-        />
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <HeroCard
+            user={user}
+            isAdmin={false}
+            totalCount={0}
+            activeCount={0}
+            loading={false}
+            onNavigate={onNavigate}
+          />
 
-        <div className="xl:col-span-7 rounded-2xl bg-[#FCFBF8] border border-[#D8CFC0] overflow-hidden flex flex-col justify-between">
-          <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-6 py-4">
-            <h3 className="text-base font-bold text-[#092E2F]">Thông tin phiên làm việc</h3>
-            <p className="text-xs text-[#57534E] mt-0.5">
-              Dữ liệu tài khoản Ban Quản trị đang đăng nhập
-            </p>
-          </div>
-
-          <div className="p-6 space-y-5 flex-1 flex flex-col justify-between">
-            <dl className="divide-y divide-[#E5E0D8] text-sm">
-              <SessionRow label="Mã thành viên" value={user.maTV} mono />
-              <SessionRow label="Tên đăng nhập" value={`@${user.tenDangNhap}`} mono />
-              <SessionRow label="Email" value={user.email || 'Chưa cập nhật'} />
-              <SessionRow
-                label="Số điện thoại"
-                value={user.soDienThoai || 'Chưa cập nhật'}
-                mono={Boolean(user.soDienThoai)}
-              />
-            </dl>
-
-            <div
-              className={`rounded-xl border-l-4 px-4 py-3.5 text-sm ${
-                user.batBuocDoiMatKhau
-                  ? 'border-l-[#C9A25B] bg-[#FDF4E3] text-[#8F6820]'
-                  : 'border-l-[#0B5A48] bg-[#E6F4EE] text-[#0B5A48]'
-              }`}
-            >
-              <div className="font-semibold">
-                {user.batBuocDoiMatKhau
-                  ? 'Tài khoản đang sử dụng mật khẩu tạm thời'
-                  : 'Trạng thái bảo mật ổn định'}
-              </div>
-              <p className="text-xs mt-1 opacity-90">
-                {user.batBuocDoiMatKhau
-                  ? 'Vui lòng chuyển tới Hồ sơ & Bảo mật để đổi mật khẩu mới (8–72 ký tự).'
-                  : 'Phiên đăng nhập được xác thực qua JWT token an toàn.'}
+          <div className="xl:col-span-7 rounded-2xl bg-[#FCFBF8] border border-[#D8CFC0] overflow-hidden flex flex-col justify-between">
+            <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-6 py-4">
+              <h3 className="text-base font-bold text-[#092E2F]">Thông tin phiên làm việc</h3>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Dữ liệu tài khoản Ban Quản trị đang đăng nhập
               </p>
+            </div>
+
+            <div className="p-6 space-y-5 flex-1 flex flex-col justify-between">
+              <dl className="divide-y divide-[#E5E0D8] text-sm">
+                <SessionRow label="Mã thành viên" value={user.maTV} mono />
+                <SessionRow label="Tên đăng nhập" value={`@${user.tenDangNhap}`} mono />
+                <SessionRow label="Email" value={user.email || 'Chưa cập nhật'} />
+                <SessionRow
+                  label="Số điện thoại"
+                  value={user.soDienThoai || 'Chưa cập nhật'}
+                  mono={Boolean(user.soDienThoai)}
+                />
+              </dl>
+
+              <div
+                className={`rounded-xl border-l-4 px-4 py-3.5 text-sm ${
+                  user.batBuocDoiMatKhau
+                    ? 'border-l-[#C9A25B] bg-[#FDF4E3] text-[#8F6820]'
+                    : 'border-l-[#0B5A48] bg-[#E6F4EE] text-[#0B5A48]'
+                }`}
+              >
+                <div className="font-semibold">
+                  {user.batBuocDoiMatKhau
+                    ? 'Tài khoản đang sử dụng mật khẩu tạm thời'
+                    : 'Trạng thái bảo mật ổn định'}
+                </div>
+                <p className="text-xs mt-1 opacity-90">
+                  {user.batBuocDoiMatKhau
+                    ? 'Vui lòng chuyển tới Hồ sơ & Bảo mật để đổi mật khẩu mới (8–72 ký tự).'
+                    : 'Phiên đăng nhập được xác thực qua JWT token an toàn.'}
+                </p>
+              </div>
             </div>
           </div>
         </div>
+
+        {canViewResidentModules && (
+          <section className="rounded-2xl bg-[#FCFBF8] border border-[#D8CFC0] overflow-hidden">
+            <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#092E2F]">
+                  Tổng quan Căn hộ &amp; Dân cư
+                </h3>
+                <p className="text-xs text-[#57534E] mt-0.5">
+                  {user.vaiTro === 'QUAN_LY_DAN_CU'
+                    ? 'Toàn quyền cập nhật căn hộ, nhân khẩu, biến động và tạm trú/tạm vắng'
+                    : 'Chế độ giám sát (chỉ xem) toàn bộ dữ liệu căn hộ và cư dân'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={loadingResidentStats}
+                onClick={() => void loadResidentStats()}
+                className="rounded-full border border-[#D8CFC0] bg-[#FCFBF8] hover:bg-white px-3.5 py-1.5 text-xs font-medium text-[#44403C] cursor-pointer"
+              >
+                Làm mới
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('apartments')}
+                  className="text-left rounded-xl border border-l-4 border-[#C8DAD4] border-l-[#0B3B3C] bg-[#EDF2F0] px-4 py-3.5 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
+                >
+                  <div className="text-xs font-semibold text-[#57534E]">Tổng căn hộ</div>
+                  {loadingResidentStats ? (
+                    <Skeleton className="mt-2 h-7 w-12" />
+                  ) : (
+                    <div className="mt-1 font-mono text-2xl font-bold text-[#092E2F]">
+                      {totalApartments}
+                    </div>
+                  )}
+                  <div className="mt-1 text-[11px] font-medium text-[#0B3B3C]">
+                    Nhấn để mở danh sách →
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('apartments')}
+                  className="text-left rounded-xl border border-l-4 border-[#B3DEC9] border-l-[#0B5A48] bg-[#E6F4EE] px-4 py-3.5 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
+                >
+                  <div className="text-xs font-semibold text-[#57534E]">Căn hộ đang ở</div>
+                  {loadingResidentStats ? (
+                    <Skeleton className="mt-2 h-7 w-12" />
+                  ) : (
+                    <div className="mt-1 font-mono text-2xl font-bold text-[#0B5A48]">
+                      {occupiedApartments}
+                    </div>
+                  )}
+                  <div className="mt-1 text-[11px] font-medium text-[#0B5A48]">
+                    Xem chi tiết căn hộ →
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('residents')}
+                  className="text-left rounded-xl border border-l-4 border-[#F2D69E] border-l-[#C9A25B] bg-[#FDF4E3] px-4 py-3.5 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
+                >
+                  <div className="text-xs font-semibold text-[#57534E]">Nhân khẩu đang cư trú</div>
+                  {loadingResidentStats ? (
+                    <Skeleton className="mt-2 h-7 w-12" />
+                  ) : (
+                    <div className="mt-1 font-mono text-2xl font-bold text-[#8F6820]">
+                      {activeResidents}
+                    </div>
+                  )}
+                  <div className="mt-1 text-[11px] font-medium text-[#8F6820]">
+                    Xem danh sách cư dân →
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('temporary-residences')}
+                  className="text-left rounded-xl border border-l-4 border-[#C5D3EB] border-l-[#1E3A6D] bg-[#EBF0F8] px-4 py-3.5 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
+                >
+                  <div className="text-xs font-semibold text-[#57534E]">Tạm trú / vắng hiệu lực</div>
+                  {loadingResidentStats ? (
+                    <Skeleton className="mt-2 h-7 w-12" />
+                  ) : (
+                    <div className="mt-1 font-mono text-2xl font-bold text-[#1E3A6D]">
+                      {activeTemp}
+                    </div>
+                  )}
+                  <div className="mt-1 text-[11px] font-medium text-[#1E3A6D]">
+                    Xem phiếu khai báo →
+                  </div>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('apartments')}
+                  className="rounded-xl bg-[#0B3B3C] hover:bg-[#124E4F] px-4 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer transition-colors"
+                >
+                  Mở Quản lý Căn hộ →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('residents')}
+                  className="rounded-xl border border-[#D8CFC0] bg-white hover:bg-[#F2EDE4] px-4 py-2 text-xs sm:text-sm font-semibold text-[#092E2F] cursor-pointer transition-colors"
+                >
+                  Mở Cư dân &amp; Biến động →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('temporary-residences')}
+                  className="rounded-xl border border-[#D8CFC0] bg-white hover:bg-[#F2EDE4] px-4 py-2 text-xs sm:text-sm font-semibold text-[#092E2F] cursor-pointer transition-colors"
+                >
+                  Mở Tạm trú / Tạm vắng →
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
       </div>
     );
   }
