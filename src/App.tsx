@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AccountsSection } from './components/AccountsSection';
+import { FeesSection } from './components/FeesSection';
+import { PaymentsSection } from './components/PaymentsSection';
 import { ApartmentsSection } from './components/ApartmentsSection';
 import { DashboardLayout, type NavSection } from './components/DashboardLayout';
 import { LoginPage } from './components/LoginPage';
@@ -87,13 +89,16 @@ export function App() {
   const canViewResidentModules =
     user.vaiTro === 'QUAN_LY_DAN_CU' || user.vaiTro === 'TRUONG_BQT';
   const canEditResidentModules = user.vaiTro === 'QUAN_LY_DAN_CU';
+  const canViewFeeModules = user.vaiTro === 'KE_TOAN' || user.vaiTro === 'TRUONG_BQT';
+  const canEditFeeModules = user.vaiTro === 'KE_TOAN';
 
   const effectiveSection: NavSection =
     (activeSection === 'accounts' && user.vaiTro !== 'ADMIN') ||
     ((activeSection === 'apartments' ||
       activeSection === 'residents' ||
       activeSection === 'temporary-residences') &&
-      !canViewResidentModules)
+      !canViewResidentModules) ||
+    ((activeSection === 'fees' || activeSection === 'payments') && !canViewFeeModules)
       ? 'overview'
       : activeSection;
 
@@ -125,6 +130,12 @@ export function App() {
         )}
         {effectiveSection === 'temporary-residences' && canViewResidentModules && (
           <TemporaryResidencesSection canEdit={canEditResidentModules} />
+        )}
+        {effectiveSection === 'fees' && canViewFeeModules && (
+          <FeesSection canEdit={canEditFeeModules} />
+        )}
+        {effectiveSection === 'payments' && canViewFeeModules && (
+          <PaymentsSection canEdit={canEditFeeModules} />
         )}
         {effectiveSection === 'profile' && (
           <ProfileSection

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   adminAccountService,
   apartmentService,
+  feeService,
+  paymentService,
   residentService,
   temporaryResidenceService,
 } from '../services';
@@ -11,6 +13,12 @@ import type {
   NhanKhauResponse,
   TamTruTamVangResponse,
 } from '../types/resident';
+import type {
+  DotThuResponse,
+  HouseholdDebtSummary,
+  LoaiKhoanThuResponse,
+} from '../types/fee';
+import { formatVnd } from '../utils/format';
 import {
   TRANG_THAI_BADGES,
   TRANG_THAI_LABELS,
@@ -74,6 +82,7 @@ export function OverviewSection({
   const isAdmin = user.vaiTro === 'ADMIN';
   const canViewResidentModules =
     user.vaiTro === 'QUAN_LY_DAN_CU' || user.vaiTro === 'TRUONG_BQT';
+  const canViewFeeModules = user.vaiTro === 'KE_TOAN' || user.vaiTro === 'TRUONG_BQT';
 
   const [residentStats, setResidentStats] = useState<{
     apartments: CanHoResponse[];
@@ -103,6 +112,42 @@ export function OverviewSection({
     if (!canViewResidentModules) return;
     void loadResidentStats();
   }, [canViewResidentModules, loadResidentStats]);
+
+  const [feeStats, setFeeStats] = useState<{
+    feeTypes: LoaiKhoanThuResponse[];
+    campaigns: DotThuResponse[];
+    households: HouseholdDebtSummary[];
+    totalNotices: number;
+  } | null>(null);
+  const [loadingFeeStats, setLoadingFeeStats] = useState(false);
+
+  const loadFeeStats = useCallback(async () => {
+    if (!canViewFeeModules) return;
+    setLoadingFeeStats(true);
+    try {
+      const [feeTypes, campaigns, households, noticePage] = await Promise.all([
+        feeService.listTypes(),
+        feeService.listCampaigns(),
+        paymentService.searchHouseholds(),
+        feeService.searchNotices({ page: 0, size: 1 }),
+      ]);
+      setFeeStats({
+        feeTypes,
+        campaigns,
+        households,
+        totalNotices: noticePage.totalElements,
+      });
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setLoadingFeeStats(false);
+    }
+  }, [canViewFeeModules, toast]);
+
+  useEffect(() => {
+    if (!canViewFeeModules) return;
+    void loadFeeStats();
+  }, [canViewFeeModules, loadFeeStats]);
 
   const loadStats = useCallback(async () => {
     if (!isAdmin) return;
@@ -202,6 +247,13 @@ export function OverviewSection({
     const occupiedApartments = apartments.filter((a) => a.trangThai === 'DANG_O').length;
     const activeResidents = residents.filter((r) => Boolean(r.maCanHo)).length;
     const activeTemp = tempResidences.filter((t) => t.trangThai === 'HIEU_LUC').length;
+    const activeFeeTypes = (feeStats?.feeTypes ?? []).filter((f) => f.trangThai === 'HOAT_DONG').length;
+    const openCampaigns = (feeStats?.campaigns ?? []).filter((c) => c.trangThai !== 'DA_KHOA').length;
+    const debtorHouseholds = (feeStats?.households ?? []).filter((h) => h.tongNo > 0).length;
+    const totalOutstandingDebt = (feeStats?.households ?? []).reduce(
+      (sum, h) => sum + (h.tongNo ?? 0),
+      0,
+    );
 
     return (
       <div className="space-y-6">
@@ -256,6 +308,124 @@ export function OverviewSection({
             </div>
           </div>
         </div>
+
+        {canViewFeeModules && (
+          <section className="rounded-2xl bg-[#FCFBF8] border border-[#D8CFC0] overflow-hidden">
+            <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#092E2F]">
+                  Tổng quan Khoản thu &amp; Công nợ
+                </h3>
+                <p className="text-xs text-[#57534E] mt-0.5">
+                  {user.vaiTro === 'KE_TOAN'
+                    ? 'Toàn quyền cấu hình đơn giá, lập kỳ thu, phát hành thông báo và thu tiền hộ gia đình'
+                    : 'Chế độ giám sát (chỉ xem) toàn bộ khoản thu, thông báo phí và công nợ'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={loadingFeeStats}
+                onClick={() => void loadFeeStats()}
+                className="rounded-full border border-[#D8CFC0] bg-[#FCFBF8] hover:bg-white px-3.5 py-1.5 text-xs font-medium text-[#44403C] cursor-pointer"
+              >
+                Làm mới
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('payments')}
+                  className="text-left rounded-xl border border-l-4 border-[#F1C4CC] border-l-[#BE314F] bg-[#FBECEF] px-4 py-3.5 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
+                >
+                  <div className="text-xs font-semibold text-[#57534E]">Tổng dư nợ hiện tại</div>
+                  {loadingFeeStats ? (
+                    <Skeleton className="mt-2 h-7 w-24" />
+                  ) : (
+                    <div className="mt-1 font-mono text-lg sm:text-xl font-bold text-[#BE314F] truncate">
+                      {formatVnd(totalOutstandingDebt)}
+                    </div>
+                  )}
+                  <div className="mt-1 text-[11px] font-medium text-[#BE314F]">
+                    {debtorHouseholds} hộ đang còn nợ →
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('fees')}
+                  className="text-left rounded-xl border border-l-4 border-[#C8DAD4] border-l-[#0B3B3C] bg-[#EDF2F0] px-4 py-3.5 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
+                >
+                  <div className="text-xs font-semibold text-[#57534E]">Thông báo thu</div>
+                  {loadingFeeStats ? (
+                    <Skeleton className="mt-2 h-7 w-12" />
+                  ) : (
+                    <div className="mt-1 font-mono text-2xl font-bold text-[#092E2F]">
+                      {feeStats?.totalNotices ?? 0}
+                    </div>
+                  )}
+                  <div className="mt-1 text-[11px] font-medium text-[#0B3B3C]">
+                    Xem danh sách thông báo →
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('fees')}
+                  className="text-left rounded-xl border border-l-4 border-[#B3DEC9] border-l-[#0B5A48] bg-[#E6F4EE] px-4 py-3.5 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
+                >
+                  <div className="text-xs font-semibold text-[#57534E]">Khoản thu áp dụng</div>
+                  {loadingFeeStats ? (
+                    <Skeleton className="mt-2 h-7 w-12" />
+                  ) : (
+                    <div className="mt-1 font-mono text-2xl font-bold text-[#0B5A48]">
+                      {activeFeeTypes}
+                    </div>
+                  )}
+                  <div className="mt-1 text-[11px] font-medium text-[#0B5A48]">
+                    Xem bảng đơn giá →
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigate('fees')}
+                  className="text-left rounded-xl border border-l-4 border-[#F2D69E] border-l-[#C9A25B] bg-[#FDF4E3] px-4 py-3.5 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
+                >
+                  <div className="text-xs font-semibold text-[#57534E]">Đợt quỹ đang mở</div>
+                  {loadingFeeStats ? (
+                    <Skeleton className="mt-2 h-7 w-12" />
+                  ) : (
+                    <div className="mt-1 font-mono text-2xl font-bold text-[#8F6820]">
+                      {openCampaigns}
+                    </div>
+                  )}
+                  <div className="mt-1 text-[11px] font-medium text-[#8F6820]">
+                    Xem đợt đóng góp →
+                  </div>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('payments')}
+                  className="rounded-xl bg-[#0B3B3C] hover:bg-[#124E4F] px-4 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer transition-colors"
+                >
+                  Mở Thu tiền &amp; Công nợ →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('fees')}
+                  className="rounded-xl border border-[#D8CFC0] bg-white hover:bg-[#F2EDE4] px-4 py-2 text-xs sm:text-sm font-semibold text-[#092E2F] cursor-pointer transition-colors"
+                >
+                  Mở Khoản thu &amp; Thông báo →
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
 
         {canViewResidentModules && (
           <section className="rounded-2xl bg-[#FCFBF8] border border-[#D8CFC0] overflow-hidden">

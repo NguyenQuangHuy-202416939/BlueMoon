@@ -1,0 +1,213 @@
+export type LoaiThu = 'BAT_BUOC' | 'TU_NGUYEN';
+export type TrangThaiKhoanThu = 'HOAT_DONG' | 'NGUNG';
+export type LoaiDot = 'THU_PHI_THANG' | 'DONG_GOP';
+export type TrangThaiDotThu = 'CHUA_MO' | 'DANG_MO' | 'DA_KHOA';
+export type TrangThaiThongBao = 'CHUA_THANH_TOAN' | 'CON_THIEU' | 'DA_THANH_TOAN';
+export type HinhThucThanhToan = 'TIEN_MAT' | 'CHUYEN_KHOAN';
+
+export interface PageResponse<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface LoaiKhoanThuResponse {
+  maLKT: string;
+  tenLKT: string;
+  loaiThu: LoaiThu;
+  cachTinh: string | null;
+  donGia: number;
+  chuKyThu: string | null;
+  moTa: string | null;
+  trangThai: TrangThaiKhoanThu;
+}
+
+export interface UpdatePriceRequest {
+  donGia: number;
+}
+
+export interface CreateFeeTypeRequest {
+  tenLKT: string;
+  moTa?: string;
+}
+
+export interface DotThuResponse {
+  maDT: string;
+  tenDotThu: string;
+  loaiDot: LoaiDot;
+  kyThu: string;
+  thang: number | null;
+  nam: number | null;
+  maLKT: string | null;
+  ngayBatDau: string;
+  hanNop: string;
+  trangThai: TrangThaiDotThu;
+}
+
+export interface CreatePeriodRequest {
+  thang: number;
+  nam: number;
+  ngayBatDau: string;
+  hanNop: string;
+}
+
+export interface CreateCampaignRequest {
+  tenDotThu: string;
+  maLKT: string;
+  ngayBatDau: string;
+  hanNop: string;
+}
+
+export interface GenerateResultResponse {
+  maDT: string;
+  soHoTaoMoi: number;
+  soHoBoQua: number;
+  tongPhatSinh: number;
+  tongNoCu: number;
+  tongPhaiThu: number;
+}
+
+export interface NoticeSummaryResponse {
+  maTB: string;
+  maDT: string;
+  kyThu: string;
+  maHGD: string;
+  tenHo: string;
+  maCanHo: string;
+  soCanHo: string;
+  ngayLap: string;
+  hanNop: string;
+  tienPhatSinhKyNay: number;
+  noCuTonDong: number;
+  tongSoTien: number;
+  trangThai: TrangThaiThongBao;
+}
+
+export interface NoticeLineResponse {
+  loai: 'PHI' | 'NO_KY_TRUOC';
+  moTa: string;
+  soLuong: number | null;
+  donGia: number | null;
+  thanhTien: number;
+  daThanhToan: number | null;
+}
+
+export interface NoticeDetailResponse {
+  thongBao: NoticeSummaryResponse;
+  cacDong: NoticeLineResponse[];
+}
+
+export interface NoticeSearchParams {
+  maDT?: string;
+  trangThai?: TrangThaiThongBao | '';
+  keyword?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface HoInfoResponse {
+  maHGD: string;
+  tenHo: string;
+  trangThai: string;
+  maCanHo: string;
+  soCanHo: string;
+  tang: number;
+  dienTich: number;
+  tenChuHo: string | null;
+  soDienThoaiChuHo: string | null;
+}
+
+export interface HouseholdDebtSummary {
+  maHGD: string;
+  tenHo: string;
+  maCanHo: string;
+  soCanHo: string;
+  tang: number;
+  tenChuHo: string | null;
+  soDienThoaiChuHo: string | null;
+  tongNo: number;
+}
+
+export interface DebtLineResponse {
+  maKPT: number;
+  maTB: string;
+  maDT: string;
+  kyThu: string;
+  tenKhoan: string;
+  moTa: string;
+  thanhTien: number;
+  daThanhToan: number;
+  conNo: number;
+}
+
+export interface OpenCampaignResponse {
+  maDT: string;
+  tenDotThu: string;
+  kyThu: string;
+  hanNop: string;
+}
+
+export interface DebtDetailResponse {
+  ho: HoInfoResponse;
+  tongNo: number;
+  cacDong: DebtLineResponse[];
+  quyDangMo: OpenCampaignResponse[];
+}
+
+export interface PreviewPaymentRequest {
+  maHGD: string;
+  soTienPhi: number;
+}
+
+export interface PaymentLineResponse {
+  maKPT: number;
+  maTB: string;
+  kyThu: string;
+  tenKhoan: string;
+  moTa: string;
+  conNoTruoc: number;
+  soTienGach: number;
+  conNoSau: number;
+}
+
+export interface PaymentPreviewResponse {
+  maHGD: string;
+  soTienPhi: number;
+  tongNoTruoc: number;
+  tongNoSau: number;
+  cacDong: PaymentLineResponse[];
+}
+
+export interface DongGopItem {
+  maDT: string;
+  soTien: number;
+}
+
+export interface CollectPaymentRequest {
+  maHGD: string;
+  soTienPhi: number;
+  dongGop?: DongGopItem[];
+  hinhThucTT: HinhThucThanhToan;
+  ghiChu?: string;
+}
+
+export interface DongGopResponse {
+  maDT: string;
+  tenDotThu: string;
+  soTien: number;
+}
+
+export interface PaymentResponse {
+  maTT: string;
+  maHGD: string;
+  soTien: number;
+  soTienPhi: number;
+  tongDongGop: number;
+  hinhThucTT: HinhThucThanhToan;
+  ngayNop: string;
+  noConLaiSauThu: number;
+  cacDong: PaymentLineResponse[];
+  dongGop: DongGopResponse[];
+}

@@ -10,7 +10,7 @@ import {
   LOAI_BIEN_DONG_LABELS,
   getAvatarToneClass,
 } from '../constants/labels';
-import { getErrorMessage } from '../utils/error';
+import { getBlobErrorMessage, getErrorMessage } from '../utils/error';
 import {
   MovementFormModal,
   ResidentFormModal,
@@ -54,6 +54,7 @@ export function ResidentsSection({ canEdit }: ResidentsSectionProps) {
   const [apartments, setApartments] = useState<CanHoResponse[]>([]);
   const [movements, setMovements] = useState<BienDongResponse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [keyword, setKeyword] = useState('');
@@ -152,6 +153,27 @@ export function ResidentsSection({ canEdit }: ResidentsSectionProps) {
     });
   }, [movements, movementKeyword]);
 
+  async function handleExportExcel() {
+    setExporting(true);
+    try {
+      await residentService.exportExcel({
+        keyword,
+        maCanHo: apartmentFilter || undefined,
+        dangCuTru:
+          residencyFilter === 'ACTIVE'
+            ? true
+            : residencyFilter === 'INACTIVE'
+              ? false
+              : undefined,
+      });
+      toast.success('Đã xuất danh sách cư dân ra tệp Excel');
+    } catch (err) {
+      toast.error(await getBlobErrorMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   function handleSelectCardFilter(nextFilter: ResidencyFilter) {
     setActiveTab('residents');
     setResidencyFilter(nextFilter);
@@ -211,6 +233,15 @@ export function ResidentsSection({ canEdit }: ResidentsSectionProps) {
               className="rounded-full bg-white/10 backdrop-blur-md border border-white/20 hover:bg-white/20 px-4 py-2 text-xs sm:text-sm font-medium text-white disabled:opacity-60 cursor-pointer transition-colors"
             >
               Làm mới
+            </button>
+
+            <button
+              type="button"
+              disabled={loading || exporting}
+              onClick={() => void handleExportExcel()}
+              className="rounded-full bg-white/10 backdrop-blur-md border border-white/20 hover:bg-white/20 px-4 py-2 text-xs sm:text-sm font-medium text-white disabled:opacity-60 cursor-pointer transition-colors"
+            >
+              {exporting ? 'Đang xuất...' : 'Xuất Excel'}
             </button>
 
             {canEdit && (

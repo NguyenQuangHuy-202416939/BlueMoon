@@ -475,3 +475,118 @@ export function TemporaryResidenceStatusModal({
     </div>
   );
 }
+
+export function TemporaryResidenceEndDateModal({
+  record,
+  onClose,
+  onUpdated,
+}: {
+  record: TamTruTamVangResponse;
+  onClose: () => void;
+  onUpdated: (updated: TamTruTamVangResponse) => void;
+}) {
+  const toast = useToast();
+  const [ngayKetThuc, setNgayKetThuc] = useState(record.ngayKetThuc);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+
+    if (!ngayKetThuc) {
+      setError('Ngày kết thúc không được để trống');
+      return;
+    }
+    if (ngayKetThuc < record.ngayBatDau) {
+      setError('Ngày kết thúc không được nhỏ hơn ngày bắt đầu');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const updated = await temporaryResidenceService.updateEndDate(record.maKhaiBao, {
+        ngayKetThuc,
+      });
+      toast.success(`Đã cập nhật ngày kết thúc phiếu #${record.maKhaiBao}`);
+      onUpdated(updated);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="animate-fade-in fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="animate-modal-in w-full max-w-md rounded-2xl bg-[#FCFBF8] shadow-xl border border-[#D8CFC0] overflow-hidden"
+      >
+        <div className="px-6 py-4 border-b border-[#D8CFC0] flex items-center justify-between bg-[#F2EDE4]">
+          <div>
+            <h3 className="text-base font-bold text-[#092E2F]">
+              Sửa ngày kết thúc phiếu #{record.maKhaiBao}
+            </h3>
+            <p className="text-xs text-[#57534E] mt-0.5">
+              {record.hoTen} ({LOAI_KHAI_BAO_LABELS[record.loaiKhaiBao]}) · Từ {record.ngayBatDau}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="h-8 w-8 rounded-lg text-[#57534E] hover:bg-[#E6DFD3] hover:text-[#092E2F] flex items-center justify-center cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && (
+            <div className="rounded-xl bg-[#FBECEF] border border-[#F1C4CC] px-3.5 py-2.5 text-sm text-[#BE314F]">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
+              Ngày kết thúc mới *
+            </label>
+            <input
+              type="date"
+              required
+              min={record.ngayBatDau}
+              value={ngayKetThuc}
+              onChange={(e) => setNgayKetThuc(e.target.value)}
+              className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2.5 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+            />
+            <p className="mt-1.5 text-[11px] text-[#78716C]">
+              Dùng để gia hạn thêm hoặc rút ngắn khi cư dân/khách về sớm hơn dự kiến.
+            </p>
+          </div>
+
+          <div className="pt-1 flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[#D8CFC0] bg-white px-4 py-2 text-sm font-medium text-[#44403C] hover:bg-[#F2EDE4] cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-[#0B3B3C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#124E4F] disabled:opacity-60 cursor-pointer"
+            >
+              {submitting ? 'Đang lưu...' : 'Lưu thay đổi'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
