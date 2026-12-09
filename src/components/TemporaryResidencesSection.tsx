@@ -12,9 +12,10 @@ import {
   TRANG_THAI_KHAI_BAO_BADGES,
   TRANG_THAI_KHAI_BAO_LABELS,
 } from '../constants/labels';
-import { getErrorMessage } from '../utils/error';
+import { getBlobErrorMessage, getErrorMessage } from '../utils/error';
 import {
   CreateTemporaryResidenceModal,
+  TemporaryResidenceEndDateModal,
   TemporaryResidenceStatusModal,
 } from './modals/TemporaryResidenceModals';
 import { EmptyState } from './ui/EmptyState';
@@ -44,6 +45,7 @@ export function TemporaryResidencesSection({ canEdit }: TemporaryResidencesSecti
   const [records, setRecords] = useState<TamTruTamVangResponse[]>([]);
   const [residents, setResidents] = useState<NhanKhauResponse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bannerImgError, setBannerImgError] = useState(false);
 
@@ -53,6 +55,7 @@ export function TemporaryResidencesSection({ canEdit }: TemporaryResidencesSecti
 
   const [createOpen, setCreateOpen] = useState(false);
   const [statusTarget, setStatusTarget] = useState<TamTruTamVangResponse | null>(null);
+  const [endDateTarget, setEndDateTarget] = useState<TamTruTamVangResponse | null>(null);
 
   const tableSectionRef = useRef<HTMLDivElement>(null);
 
@@ -99,6 +102,22 @@ export function TemporaryResidencesSection({ canEdit }: TemporaryResidencesSecti
       return matchesKeyword && matchesType && matchesStatus;
     });
   }, [records, keyword, typeFilter, statusFilter]);
+
+  async function handleExportExcel() {
+    setExporting(true);
+    try {
+      await temporaryResidenceService.exportExcel({
+        loaiKhaiBao: typeFilter === 'ALL' ? undefined : typeFilter,
+        trangThai: statusFilter === 'ALL' ? undefined : statusFilter,
+        keyword,
+      });
+      toast.success('Đã xuất danh sách tạm trú / tạm vắng ra tệp Excel');
+    } catch (err) {
+      toast.error(await getBlobErrorMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   function applyCardFilter(nextType: TypeFilter, nextStatus: StatusFilter) {
     setTypeFilter(nextType);
@@ -156,6 +175,15 @@ export function TemporaryResidencesSection({ canEdit }: TemporaryResidencesSecti
               className="rounded-full bg-white/10 backdrop-blur-md border border-white/20 hover:bg-white/20 px-4 py-2 text-xs sm:text-sm font-medium text-white disabled:opacity-60 cursor-pointer transition-colors"
             >
               Làm mới
+            </button>
+
+            <button
+              type="button"
+              disabled={loading || exporting}
+              onClick={() => void handleExportExcel()}
+              className="rounded-full bg-white/10 backdrop-blur-md border border-white/20 hover:bg-white/20 px-4 py-2 text-xs sm:text-sm font-medium text-white disabled:opacity-60 cursor-pointer transition-colors"
+            >
+              {exporting ? 'Đang xuất...' : 'Xuất Excel'}
             </button>
 
             {canEdit && (
@@ -385,13 +413,24 @@ export function TemporaryResidencesSection({ canEdit }: TemporaryResidencesSecti
 
                     {canEdit && (
                       <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => setStatusTarget(item)}
-                          className="rounded-lg border border-[#F2D69E] bg-[#FDF4E3] px-2.5 py-1.5 text-xs font-medium text-[#8F6820] hover:bg-[#C9A25B] hover:text-[#092E2F] cursor-pointer transition-colors"
-                        >
-                          Đổi trạng thái
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          {item.trangThai !== 'DA_HUY' && (
+                            <button
+                              type="button"
+                              onClick={() => setEndDateTarget(item)}
+                              className="rounded-lg border border-[#D8CFC0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B3B3C] hover:bg-[#F2EDE4] cursor-pointer transition-colors"
+                            >
+                              Sửa hạn
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setStatusTarget(item)}
+                            className="rounded-lg border border-[#F2D69E] bg-[#FDF4E3] px-2.5 py-1.5 text-xs font-medium text-[#8F6820] hover:bg-[#C9A25B] hover:text-[#092E2F] cursor-pointer transition-colors"
+                          >
+                            Đổi trạng thái
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -419,6 +458,17 @@ export function TemporaryResidencesSection({ canEdit }: TemporaryResidencesSecti
           onClose={() => setStatusTarget(null)}
           onUpdated={() => {
             setStatusTarget(null);
+            void loadData();
+          }}
+        />
+      )}
+
+      {endDateTarget && canEdit && (
+        <TemporaryResidenceEndDateModal
+          record={endDateTarget}
+          onClose={() => setEndDateTarget(null)}
+          onUpdated={() => {
+            setEndDateTarget(null);
             void loadData();
           }}
         />

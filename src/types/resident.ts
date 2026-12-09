@@ -148,3 +148,7 @@ export interface TamTruTamVangSearchParams {
   trangThai?: TrangThaiKhaiBao | '';
   keyword?: string;
 }
+
+export interface TamTruTamVangEndDateRequest {
+  ngayKetThuc: string;
+}

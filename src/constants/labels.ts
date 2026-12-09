@@ -4,6 +4,13 @@ import type {
   TrangThaiCanHo,
   TrangThaiKhaiBao,
 } from '../types/resident';
+import type {
+  HinhThucThanhToan,
+  LoaiThu,
+  TrangThaiDotThu,
+  TrangThaiKhoanThu,
+  TrangThaiThongBao,
+} from '../types/fee';
 
 export const VAI_TRO_LABELS: Record<VaiTro, string> = {
   ADMIN: 'Quản trị viên (Admin)',
@@ -111,3 +118,70 @@ export const TRANG_THAI_KHAI_BAO_BADGES: Record<TrangThaiKhaiBao, string> = {
 
 export const CCCD_REGEX = /^(\d{12})?$/;
 export const PHONE_REGEX = /^((0|\+84)[0-9]{9})?$/;
+
+export const LOAI_THU_LABELS: Record<LoaiThu, string> = {
+  BAT_BUOC: 'Bắt buộc',
+  TU_NGUYEN: 'Tự nguyện',
+};
+
+export const LOAI_THU_BADGES: Record<LoaiThu, string> = {
+  BAT_BUOC: 'bg-[#EBF0F8] text-[#1E3A6D] border-[#C5D3EB]',
+  TU_NGUYEN: 'bg-[#FDF4E3] text-[#8F6820] border-[#F2D69E]',
+};
+
+export const CACH_TINH_LABELS: Record<string, string> = {
+  THEO_DIEN_TICH: 'Theo diện tích (m²)',
+  THEO_PHUONG_TIEN: 'Theo phương tiện',
+  CHI_SO_DONG_HO: 'Theo chỉ số đồng hồ',
+  TU_NGUYEN: 'Đóng góp tự nguyện',
+  CO_DINH: 'Cố định',
+};
+
+export const CHU_KY_THU_LABELS: Record<string, string> = {
+  HANG_THANG: 'Hàng tháng',
+  THEO_DOT: 'Theo đợt',
+};
+
+export const TRANG_THAI_KHOAN_THU_LABELS: Record<TrangThaiKhoanThu, string> = {
+  HOAT_DONG: 'Đang áp dụng',
+  NGUNG: 'Ngừng (v2.0)',
+};
+
+export const TRANG_THAI_KHOAN_THU_BADGES: Record<TrangThaiKhoanThu, string> = {
+  HOAT_DONG: 'bg-[#E6F4EE] text-[#0B5A48] border-[#B3DEC9]',
+  NGUNG: 'bg-[#F2EDE4] text-[#78716C] border-[#D8CFC0]',
+};
+
+export const TRANG_THAI_DOT_THU_LABELS: Record<TrangThaiDotThu, string> = {
+  CHUA_MO: 'Chưa mở',
+  DANG_MO: 'Đang mở',
+  DA_KHOA: 'Đã khóa',
+};
+
+export const TRANG_THAI_DOT_THU_BADGES: Record<TrangThaiDotThu, string> = {
+  CHUA_MO: 'bg-[#FDF4E3] text-[#8F6820] border-[#F2D69E]',
+  DANG_MO: 'bg-[#E6F4EE] text-[#0B5A48] border-[#B3DEC9]',
+  DA_KHOA: 'bg-[#F2EDE4] text-[#57534E] border-[#D8CFC0]',
+};
+
+export const TRANG_THAI_THONG_BAO_LABELS: Record<TrangThaiThongBao, string> = {
+  CHUA_THANH_TOAN: 'Chưa thanh toán',
+  CON_THIEU: 'Còn thiếu',
+  DA_THANH_TOAN: 'Đã thanh toán',
+};
+
+export const TRANG_THAI_THONG_BAO_BADGES: Record<TrangThaiThongBao, string> = {
+  CHUA_THANH_TOAN: 'bg-[#FBECEF] text-[#BE314F] border-[#F1C4CC]',
+  CON_THIEU: 'bg-[#FDF4E3] text-[#8F6820] border-[#F2D69E]',
+  DA_THANH_TOAN: 'bg-[#E6F4EE] text-[#0B5A48] border-[#B3DEC9]',
+};
+
+export const HINH_THUC_TT_LABELS: Record<HinhThucThanhToan, string> = {
+  TIEN_MAT: 'Tiền mặt',
+  CHUYEN_KHOAN: 'Chuyển khoản',
+};
+
+export const TRANG_THAI_HO_LABELS: Record<string, string> = {
+  DANG_O: 'Đang ở',
+  DA_CHUYEN_DI: 'Đã chuyển đi',
+};

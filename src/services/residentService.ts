@@ -6,15 +6,21 @@ import type {
   NhanKhauResponse,
   NhanKhauSearchParams,
 } from '../types/resident';
+import { downloadExcelExport } from './excelExport';
+
+function buildSearchQuery(params?: NhanKhauSearchParams): Record<string, string | boolean> {
+  const query: Record<string, string | boolean> = {};
+  if (params?.keyword?.trim()) query.keyword = params.keyword.trim();
+  if (params?.maCanHo?.trim()) query.maCanHo = params.maCanHo.trim();
+  if (params?.dangCuTru !== undefined) query.dangCuTru = params.dangCuTru;
+  return query;
+}
 
 export const residentService = {
   async search(params?: NhanKhauSearchParams): Promise<NhanKhauResponse[]> {
-    const query: Record<string, string | boolean> = {};
-    if (params?.keyword?.trim()) query.keyword = params.keyword.trim();
-    if (params?.maCanHo?.trim()) query.maCanHo = params.maCanHo.trim();
-    if (params?.dangCuTru !== undefined) query.dangCuTru = params.dangCuTru;
-
-    const { data } = await axiosClient.get<NhanKhauResponse[]>('/api/residents', { params: query });
+    const { data } = await axiosClient.get<NhanKhauResponse[]>('/api/residents', {
+      params: buildSearchQuery(params),
+    });
     return data;
   },
 
@@ -49,5 +55,14 @@ export const residentService = {
       params,
     });
     return data;
+  },
+
+  async exportExcel(params?: NhanKhauSearchParams): Promise<void> {
+    const today = new Date().toISOString().slice(0, 10);
+    await downloadExcelExport(
+      '/api/residents/export',
+      buildSearchQuery(params),
+      `danh-sach-cu-dan-${today}.xlsx`,
+    );
   },
 };

@@ -1,0 +1,961 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { feeService } from '../../services';
+import type {
+  DotThuResponse,
+  GenerateResultResponse,
+  LoaiKhoanThuResponse,
+  NoticeDetailResponse,
+} from '../../types/fee';
+import {
+  TRANG_THAI_THONG_BAO_BADGES,
+  TRANG_THAI_THONG_BAO_LABELS,
+} from '../../constants/labels';
+import { getErrorMessage } from '../../utils/error';
+import { formatDate, formatVnd } from '../../utils/format';
+import { useToast } from '../ui/ToastProvider';
+
+function todayIso(): string {
+  const now = new Date();
+  const offset = now.getTimezoneOffset();
+  const local = new Date(now.getTime() - offset * 60_000);
+  return local.toISOString().slice(0, 10);
+}
+
+export function UpdateFeePriceModal({
+  feeType,
+  onClose,
+  onUpdated,
+}: {
+  feeType: LoaiKhoanThuResponse;
+  onClose: () => void;
+  onUpdated: (updated: LoaiKhoanThuResponse) => void;
+}) {
+  const toast = useToast();
+  const [donGia, setDonGia] = useState(String(feeType.donGia));
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    const parsed = Number(donGia);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setError('Đơn giá phải lớn hơn 0');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const updated = await feeService.updatePrice(feeType.maLKT, { donGia: parsed });
+      toast.success(`Đã cập nhật đơn giá ${updated.tenLKT} thành ${formatVnd(updated.donGia)}`);
+      onUpdated(updated);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="animate-fade-in fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="animate-modal-in w-full max-w-md rounded-2xl bg-[#FCFBF8] shadow-xl border border-[#D8CFC0] overflow-hidden"
+      >
+        <div className="px-6 py-4 border-b border-[#D8CFC0] flex items-center justify-between bg-[#F2EDE4]">
+          <div>
+            <h3 className="text-base font-bold text-[#092E2F]">Cập nhật đơn giá khoản thu</h3>
+            <p className="text-xs text-[#57534E] mt-0.5">
+              {feeType.tenLKT} ({feeType.maLKT})
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="h-8 w-8 rounded-lg text-[#57534E] hover:bg-[#E6DFD3] hover:text-[#092E2F] flex items-center justify-center cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && (
+            <div className="rounded-xl bg-[#FBECEF] border border-[#F1C4CC] px-3.5 py-2.5 text-sm text-[#BE314F]">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
+              Đơn giá mới (VNĐ) *
+            </label>
+            <input
+              type="number"
+              required
+              min="0.01"
+              step="0.01"
+              value={donGia}
+              onChange={(e) => setDonGia(e.target.value)}
+              className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2.5 font-mono text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+            />
+            <p className="mt-1.5 text-[11px] text-[#78716C]">
+              Đơn giá hiện tại: <span className="font-mono font-semibold">{formatVnd(feeType.donGia)}</span>.
+              Thông báo đã phát hành trước đó vẫn giữ nguyên đơn giá cũ.
+            </p>
+          </div>
+
+          <div className="pt-1 flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[#D8CFC0] bg-white px-4 py-2 text-sm font-medium text-[#44403C] hover:bg-[#F2EDE4] cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-[#0B3B3C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#124E4F] disabled:opacity-60 cursor-pointer"
+            >
+              {submitting ? 'Đang lưu...' : 'Lưu đơn giá'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function CreateFeeTypeModal({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (created: LoaiKhoanThuResponse) => void;
+}) {
+  const toast = useToast();
+  const [tenLKT, setTenLKT] = useState('');
+  const [moTa, setMoTa] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    if (!tenLKT.trim()) {
+      setError('Tên khoản thu không được để trống');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const created = await feeService.createVoluntaryType({
+        tenLKT: tenLKT.trim(),
+        moTa: moTa.trim() || undefined,
+      });
+      toast.success(`Đã tạo quỹ tự nguyện "${created.tenLKT}"`);
+      onCreated(created);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="animate-fade-in fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="animate-modal-in w-full max-w-md rounded-2xl bg-[#FCFBF8] shadow-xl border border-[#D8CFC0] overflow-hidden"
+      >
+        <div className="px-6 py-4 border-b border-[#D8CFC0] flex items-center justify-between bg-[#F2EDE4]">
+          <div>
+            <h3 className="text-base font-bold text-[#092E2F]">Tạo quỹ đóng góp tự nguyện</h3>
+            <p className="text-xs text-[#57534E] mt-0.5">
+              Dùng để mở các đợt quyên góp, ủng hộ cho cư dân
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="h-8 w-8 rounded-lg text-[#57534E] hover:bg-[#E6DFD3] hover:text-[#092E2F] flex items-center justify-center cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && (
+            <div className="rounded-xl bg-[#FBECEF] border border-[#F1C4CC] px-3.5 py-2.5 text-sm text-[#BE314F]">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
+              Tên quỹ / khoản đóng góp *
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={100}
+              value={tenLKT}
+              onChange={(e) => setTenLKT(e.target.value)}
+              placeholder="Ví dụ: Quỹ Khuyến học 2026"
+              className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#44403C] mb-1.5">Mô tả</label>
+            <textarea
+              rows={3}
+              maxLength={1000}
+              value={moTa}
+              onChange={(e) => setMoTa(e.target.value)}
+              placeholder="Mục đích sử dụng quỹ..."
+              className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+            />
+          </div>
+
+          <div className="pt-1 flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[#D8CFC0] bg-white px-4 py-2 text-sm font-medium text-[#44403C] hover:bg-[#F2EDE4] cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-[#0B3B3C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#124E4F] disabled:opacity-60 cursor-pointer"
+            >
+              {submitting ? 'Đang tạo...' : 'Tạo quỹ'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function CreateCampaignModal({
+  voluntaryTypes,
+  onClose,
+  onCreated,
+}: {
+  voluntaryTypes: LoaiKhoanThuResponse[];
+  onClose: () => void;
+  onCreated: (created: DotThuResponse) => void;
+}) {
+  const toast = useToast();
+  const activeFunds = voluntaryTypes.filter(
+    (t) => t.loaiThu === 'TU_NGUYEN' && t.trangThai === 'HOAT_DONG',
+  );
+  const [maLKT, setMaLKT] = useState(activeFunds[0]?.maLKT ?? '');
+  const [tenDotThu, setTenDotThu] = useState('');
+  const [ngayBatDau, setNgayBatDau] = useState(todayIso());
+  const [hanNop, setHanNop] = useState(todayIso());
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+
+    if (!maLKT) {
+      setError('Vui lòng chọn quỹ đóng góp');
+      return;
+    }
+    if (!tenDotThu.trim()) {
+      setError('Tên đợt đóng góp không được để trống');
+      return;
+    }
+    if (hanNop < ngayBatDau) {
+      setError('Hạn đóng góp phải sau hoặc bằng ngày bắt đầu');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const created = await feeService.createCampaign({
+        tenDotThu: tenDotThu.trim(),
+        maLKT,
+        ngayBatDau,
+        hanNop,
+      });
+      toast.success(`Đã mở đợt đóng góp "${created.tenDotThu}"`);
+      onCreated(created);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="animate-fade-in fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="animate-modal-in w-full max-w-lg rounded-2xl bg-[#FCFBF8] shadow-xl border border-[#D8CFC0] overflow-hidden"
+      >
+        <div className="px-6 py-4 border-b border-[#D8CFC0] flex items-center justify-between bg-[#F2EDE4]">
+          <div>
+            <h3 className="text-base font-bold text-[#092E2F]">Mở đợt đóng góp tự nguyện</h3>
+            <p className="text-xs text-[#57534E] mt-0.5">
+              Các đợt đang mở sẽ hiển thị ngay tại quầy thu tiền để cư dân ủng hộ
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="h-8 w-8 rounded-lg text-[#57534E] hover:bg-[#E6DFD3] hover:text-[#092E2F] flex items-center justify-center cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && (
+            <div className="rounded-xl bg-[#FBECEF] border border-[#F1C4CC] px-3.5 py-2.5 text-sm text-[#BE314F]">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
+              Quỹ tự nguyện *
+            </label>
+            <select
+              value={maLKT}
+              onChange={(e) => setMaLKT(e.target.value)}
+              className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+            >
+              {activeFunds.length === 0 ? (
+                <option value="">Chưa có quỹ tự nguyện nào</option>
+              ) : (
+                activeFunds.map((f) => (
+                  <option key={f.maLKT} value={f.maLKT}>
+                    {f.tenLKT} ({f.maLKT})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
+              Tên đợt đóng góp *
+            </label>
+            <input
+              type="text"
+              required
+              maxLength={150}
+              value={tenDotThu}
+              onChange={(e) => setTenDotThu(e.target.value)}
+              placeholder="Ví dụ: Ủng hộ Tết thiếu nhi 2026"
+              className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
+                Ngày bắt đầu *
+              </label>
+              <input
+                type="date"
+                required
+                value={ngayBatDau}
+                onChange={(e) => setNgayBatDau(e.target.value)}
+                className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
+                Hạn đóng góp *
+              </label>
+              <input
+                type="date"
+                required
+                min={ngayBatDau}
+                value={hanNop}
+                onChange={(e) => setHanNop(e.target.value)}
+                className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="pt-1 flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[#D8CFC0] bg-white px-4 py-2 text-sm font-medium text-[#44403C] hover:bg-[#F2EDE4] cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || activeFunds.length === 0}
+              className="rounded-xl bg-[#0B3B3C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#124E4F] disabled:opacity-60 cursor-pointer"
+            >
+              {submitting ? 'Đang lưu...' : 'Mở đợt đóng góp'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function CreatePeriodModal({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (created: DotThuResponse) => void;
+}) {
+  const toast = useToast();
+  const now = new Date();
+  const [thang, setThang] = useState(now.getMonth() + 1);
+  const [nam, setNam] = useState(now.getFullYear());
+  const defaultStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const defaultDue = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-20`;
+  const [ngayBatDau, setNgayBatDau] = useState(defaultStart);
+  const [hanNop, setHanNop] = useState(defaultDue);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  function syncMonthDates(nextMonth: number, nextYear: number) {
+    if (nextMonth >= 1 && nextMonth <= 12 && nextYear >= 2020 && nextYear <= 2100) {
+      const mm = String(nextMonth).padStart(2, '0');
+      setNgayBatDau(`${nextYear}-${mm}-01`);
+      setHanNop(`${nextYear}-${mm}-20`);
+    }
+  }
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+
+    if (thang < 1 || thang > 12) {
+      setError('Tháng phải từ 1 đến 12');
+      return;
+    }
+    if (nam < 2020 || nam > 2100) {
+      setError('Năm không hợp lệ');
+      return;
+    }
+    if (hanNop < ngayBatDau) {
+      setError('Hạn nộp phải sau hoặc bằng ngày bắt đầu');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const created = await feeService.createPeriod({ thang, nam, ngayBatDau, hanNop });
+      toast.success(`Đã tạo ${created.tenDotThu} (${created.maDT})`);
+      onCreated(created);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="animate-fade-in fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="animate-modal-in w-full max-w-lg rounded-2xl bg-[#FCFBF8] shadow-xl border border-[#D8CFC0] overflow-hidden"
+      >
+        <div className="px-6 py-4 border-b border-[#D8CFC0] flex items-center justify-between bg-[#F2EDE4]">
+          <div>
+            <h3 className="text-base font-bold text-[#092E2F]">Lập đợt thu phí tháng mới</h3>
+            <p className="text-xs text-[#57534E] mt-0.5">
+              Sau khi tạo kỳ thu, bạn có thể xem trước số liệu và phát hành thông báo tới từng hộ
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="h-8 w-8 rounded-lg text-[#57534E] hover:bg-[#E6DFD3] hover:text-[#092E2F] flex items-center justify-center cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && (
+            <div className="rounded-xl bg-[#FBECEF] border border-[#F1C4CC] px-3.5 py-2.5 text-sm text-[#BE314F]">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#44403C] mb-1.5">Tháng *</label>
+              <select
+                value={thang}
+                onChange={(e) => {
+                  const m = Number(e.target.value);
+                  setThang(m);
+                  syncMonthDates(m, nam);
+                }}
+                className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+              >
+                {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => (
+                  <option key={m} value={m}>
+                    Tháng {String(m).padStart(2, '0')}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#44403C] mb-1.5">Năm *</label>
+              <input
+                type="number"
+                required
+                min={2020}
+                max={2100}
+                value={nam}
+                onChange={(e) => {
+                  const y = Number(e.target.value);
+                  setNam(y);
+                  syncMonthDates(thang, y);
+                }}
+                className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 font-mono text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
+                Ngày bắt đầu *
+              </label>
+              <input
+                type="date"
+                required
+                value={ngayBatDau}
+                onChange={(e) => setNgayBatDau(e.target.value)}
+                className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#44403C] mb-1.5">Hạn nộp *</label>
+              <input
+                type="date"
+                required
+                min={ngayBatDau}
+                value={hanNop}
+                onChange={(e) => setHanNop(e.target.value)}
+                className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#D8CFC0] bg-[#F2EDE4]/70 px-3.5 py-2.5 text-xs text-[#44403C]">
+            Mã đợt dự kiến:{' '}
+            <span className="font-mono font-bold text-[#0B3B3C]">
+              DT{nam}
+              {String(thang).padStart(2, '0')}
+            </span>
+          </div>
+
+          <div className="pt-1 flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[#D8CFC0] bg-white px-4 py-2 text-sm font-medium text-[#44403C] hover:bg-[#F2EDE4] cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-xl bg-[#0B3B3C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#124E4F] disabled:opacity-60 cursor-pointer"
+            >
+              {submitting ? 'Đang tạo...' : 'Tạo đợt thu'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function PeriodGenerateModal({
+  initialMaDT,
+  knownPeriods,
+  onClose,
+  onGenerated,
+}: {
+  initialMaDT?: string;
+  knownPeriods: Array<{ maDT: string; label: string }>;
+  onClose: () => void;
+  onGenerated: (result: GenerateResultResponse) => void;
+}) {
+  const toast = useToast();
+  const now = new Date();
+  const fallbackMaDT = `DT${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const [maDT, setMaDT] = useState(initialMaDT || knownPeriods[0]?.maDT || fallbackMaDT);
+  const [preview, setPreview] = useState<GenerateResultResponse | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPreview(null);
+    setError(null);
+  }, [maDT]);
+
+  async function handlePreview() {
+    if (!maDT.trim()) {
+      setError('Vui lòng nhập hoặc chọn mã đợt thu (ví dụ DT202612)');
+      return;
+    }
+    setError(null);
+    setLoadingPreview(true);
+    try {
+      const res = await feeService.previewPeriod(maDT.trim().toUpperCase());
+      setPreview(res);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoadingPreview(false);
+    }
+  }
+
+  async function handleGenerate() {
+    if (!maDT.trim()) return;
+    setError(null);
+    setGenerating(true);
+    try {
+      const res = await feeService.generatePeriod(maDT.trim().toUpperCase());
+      toast.success(
+        `Đã phát hành ${res.soHoTaoMoi} thông báo cho đợt ${res.maDT} (bỏ qua ${res.soHoBoQua} hộ)`,
+      );
+      onGenerated(res);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  return (
+    <div className="animate-fade-in fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="animate-modal-in w-full max-w-xl rounded-2xl bg-[#FCFBF8] shadow-xl border border-[#D8CFC0] overflow-hidden"
+      >
+        <div className="px-6 py-4 border-b border-[#D8CFC0] flex items-center justify-between bg-[#F2EDE4]">
+          <div>
+            <h3 className="text-base font-bold text-[#092E2F]">
+              Xem trước &amp; Phát hành thông báo thu
+            </h3>
+            <p className="text-xs text-[#57534E] mt-0.5">
+              Tính phí theo diện tích căn hộ và tổng hợp nợ cũ cho toàn bộ hộ đang ở chưa có thông báo
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="h-8 w-8 rounded-lg text-[#57534E] hover:bg-[#E6DFD3] hover:text-[#092E2F] flex items-center justify-center cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="p-6 space-y-4">
+          {error && (
+            <div className="rounded-xl bg-[#FBECEF] border border-[#F1C4CC] px-3.5 py-2.5 text-sm text-[#BE314F]">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div className="sm:col-span-8">
+              <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
+                Mã đợt thu tháng (VD: DT202612)
+              </label>
+              <input
+                type="text"
+                value={maDT}
+                onChange={(e) => setMaDT(e.target.value.toUpperCase())}
+                placeholder="DT202612"
+                className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 font-mono text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-4">
+              <button
+                type="button"
+                disabled={loadingPreview || generating}
+                onClick={() => void handlePreview()}
+                className="w-full rounded-xl border border-[#0B3B3C] bg-white hover:bg-[#EDF2F0] px-4 py-2 text-sm font-semibold text-[#0B3B3C] disabled:opacity-60 cursor-pointer transition-colors"
+              >
+                {loadingPreview ? 'Đang tính...' : 'Xem trước'}
+              </button>
+            </div>
+          </div>
+
+          {knownPeriods.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-[#78716C] mr-1">Chọn nhanh:</span>
+              {knownPeriods.map((p) => (
+                <button
+                  key={p.maDT}
+                  type="button"
+                  onClick={() => setMaDT(p.maDT)}
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-mono cursor-pointer transition-colors ${
+                    maDT === p.maDT
+                      ? 'bg-[#0B3B3C] text-white border-[#0B3B3C]'
+                      : 'bg-[#F2EDE4] text-[#44403C] border-[#D8CFC0] hover:bg-[#E6DFD3]'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {preview && (
+            <div className="rounded-2xl border border-[#C8DAD4] bg-[#EDF2F0] p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#0B3B3C]">
+                  Kết quả dự kiến · {preview.maDT}
+                </span>
+                <span className="font-mono text-xs text-[#57534E]">
+                  {preview.soHoTaoMoi} hộ tạo mới · {preview.soHoBoQua} hộ bỏ qua
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-xl bg-white border border-[#D8CFC0] p-3">
+                  <div className="text-[11px] text-[#78716C]">Tổng phát sinh kỳ này</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-[#092E2F]">
+                    {formatVnd(preview.tongPhatSinh)}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-white border border-[#D8CFC0] p-3">
+                  <div className="text-[11px] text-[#78716C]">Tổng nợ cũ tồn đọng</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-[#8F6820]">
+                    {formatVnd(preview.tongNoCu)}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-white border border-[#B3DEC9] p-3">
+                  <div className="text-[11px] text-[#0B5A48]">Tổng phải thu dự kiến</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-[#0B5A48]">
+                    {formatVnd(preview.tongPhaiThu)}
+                  </div>
+                </div>
+              </div>
+
+              {preview.soHoTaoMoi === 0 && (
+                <p className="text-xs text-[#8F6820]">
+                  Không có hộ mới nào cần lập thông báo (tất cả hộ đang ở đã có thông báo cho đợt này hoặc không phát sinh phí).
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="pt-2 flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[#D8CFC0] bg-white px-4 py-2 text-sm font-medium text-[#44403C] hover:bg-[#F2EDE4] cursor-pointer"
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              disabled={generating || loadingPreview || (preview !== null && preview.soHoTaoMoi === 0)}
+              onClick={() => void handleGenerate()}
+              className="rounded-xl bg-[#C9A25B] hover:bg-[#D4B06A] px-4 py-2 text-sm font-bold text-[#092E2F] disabled:opacity-60 cursor-pointer transition-colors"
+            >
+              {generating ? 'Đang phát hành...' : 'Phát hành thông báo'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function NoticeDetailModal({
+  maTB,
+  onClose,
+}: {
+  maTB: string;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const [detail, setDetail] = useState<NoticeDetailResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    feeService
+      .getNoticeDetail(maTB)
+      .then((res) => {
+        if (active) setDetail(res);
+      })
+      .catch((err) => {
+        const msg = getErrorMessage(err);
+        if (active) setError(msg);
+        toast.error(msg);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [maTB, toast]);
+
+  const tb = detail?.thongBao;
+
+  return (
+    <div className="animate-fade-in fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="animate-modal-in w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-[#FCFBF8] shadow-xl border border-[#D8CFC0] overflow-hidden"
+      >
+        <div className="px-6 py-4 border-b border-[#D8CFC0] flex items-center justify-between bg-[#F2EDE4] shrink-0">
+          <div>
+            <h3 className="text-base font-bold text-[#092E2F]">Chi tiết thông báo thu · {maTB}</h3>
+            {tb && (
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Phòng {tb.soCanHo} · {tb.tenHo} · Kỳ {tb.kyThu}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="h-8 w-8 rounded-lg text-[#57534E] hover:bg-[#E6DFD3] hover:text-[#092E2F] flex items-center justify-center cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="p-6 overflow-y-auto space-y-5">
+          {loading ? (
+            <div className="space-y-3">
+              <div className="h-20 rounded-xl bg-[#E6DFD3]/70 animate-pulse" />
+              <div className="h-36 rounded-xl bg-[#E6DFD3]/70 animate-pulse" />
+            </div>
+          ) : error ? (
+            <div className="rounded-xl bg-[#FBECEF] border border-[#F1C4CC] px-4 py-3 text-sm text-[#BE314F]">
+              {error}
+            </div>
+          ) : detail && tb ? (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="rounded-xl border border-[#D8CFC0] bg-white p-3">
+                  <div className="text-[11px] text-[#78716C]">Trạng thái</div>
+                  <span
+                    className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                      TRANG_THAI_THONG_BAO_BADGES[tb.trangThai]
+                    }`}
+                  >
+                    {TRANG_THAI_THONG_BAO_LABELS[tb.trangThai]}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-[#D8CFC0] bg-white p-3">
+                  <div className="text-[11px] text-[#78716C]">Ngày lập / Hạn nộp</div>
+                  <div className="mt-1 font-mono text-xs font-semibold text-[#1C1917]">
+                    {formatDate(tb.ngayLap)} → {formatDate(tb.hanNop)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#D8CFC0] bg-white p-3">
+                  <div className="text-[11px] text-[#78716C]">Phát sinh kỳ này</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-[#092E2F]">
+                    {formatVnd(tb.tienPhatSinhKyNay)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#B3DEC9] bg-[#E6F4EE] p-3">
+                  <div className="text-[11px] text-[#0B5A48]">Tổng cộng thông báo</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-[#0B5A48]">
+                    {formatVnd(tb.tongSoTien)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#D8CFC0] overflow-hidden">
+                <table className="w-full divide-y divide-[#E2DACB] text-sm">
+                  <thead className="bg-[#113C3D] text-left text-[11px] font-semibold uppercase tracking-wider text-[#F3EFE6]">
+                    <tr>
+                      <th className="px-4 py-2.5">Khoản mục</th>
+                      <th className="px-3 py-2.5 text-right">SL</th>
+                      <th className="px-3 py-2.5 text-right">Đơn giá</th>
+                      <th className="px-3 py-2.5 text-right">Thành tiền</th>
+                      <th className="px-4 py-2.5 text-right">Đã nộp</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E5DEC9]">
+                    {detail.cacDong.map((line, idx) => (
+                      <tr
+                        key={`${line.loai}-${idx}`}
+                        className={
+                          line.loai === 'NO_KY_TRUOC'
+                            ? 'bg-[#FDF4E3]/70'
+                            : 'odd:bg-[#FCFBF8] even:bg-[#F4EFE6]'
+                        }
+                      >
+                        <td className="px-4 py-2.5 text-xs font-medium text-[#1C1917]">
+                          {line.moTa}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E]">
+                          {line.soLuong !== null ? line.soLuong : '—'}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E]">
+                          {line.donGia !== null ? formatVnd(line.donGia) : '—'}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold text-[#092E2F]">
+                          {formatVnd(line.thanhTien)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs text-[#0B5A48]">
+                          {line.daThanhToan !== null ? formatVnd(line.daThanhToan) : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
