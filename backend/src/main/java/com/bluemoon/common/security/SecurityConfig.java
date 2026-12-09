@@ -48,6 +48,14 @@ public class SecurityConfig {
                     .hasAnyRole("QUAN_LY_DAN_CU", "TRUONG_BQT")
                 .requestMatchers("/api/apartments/**", "/api/residents/**", "/api/temporary-residences/**")
                     .hasRole("QUAN_LY_DAN_CU")
+                .requestMatchers(HttpMethod.GET, "/api/fees/**")
+                    .hasAnyRole("KE_TOAN", "TRUONG_BQT")
+                .requestMatchers("/api/fees/**")
+                    .hasRole("KE_TOAN")
+                .requestMatchers(HttpMethod.GET, "/api/payments/**")
+                    .hasAnyRole("KE_TOAN", "TRUONG_BQT")
+                .requestMatchers("/api/payments/**")
+                    .hasRole("KE_TOAN")    
                 .anyRequest().authenticated())
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((req, res, e) ->

@@ -16,6 +16,10 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.bluemoon.resident.dto.HoInfoResponse;
+import java.util.Locale;
+import java.text.Normalizer;
+
 /**
  * Điểm vào chính thức cho module Thu phí lấy danh sách hộ cần lập thông báo phí và tra cứu hộ đang ở.
  * <p>
@@ -93,5 +97,51 @@ public class HoGiaDinhQueryService {
                 tenChuHo,
                 soDienThoaiChuHo
         );
+    }
+
+        /**
+     * Tìm hộ đang ở theo mã căn, số căn, tên hộ, tên chủ hộ, SĐT chủ hộ (chứa chuỗi, không phân biệt hoa thường).
+     * keyword rỗng thì trả toàn bộ.
+     */
+    public List<HoDangOResponse> searchHoDangO(String keyword) {
+        List<HoDangOResponse> all = findAllHoDangO();
+        if (keyword == null || keyword.isBlank()) {
+            return all;
+        }
+        String kw = normalize(keyword);
+        return all.stream()
+                .filter(h -> contains(h.maCanHo(), kw) || contains(h.soCanHo(), kw)
+                        || contains(h.tenHo(), kw) || contains(h.tenChuHo(), kw)
+                        || contains(h.soDienThoaiChuHo(), kw))
+                .toList();
+    }
+
+    /** Tra một hộ theo mã, kể cả hộ đã chuyển đi. Hộ đã chuyển đi thì không còn chủ hộ hiện tại (tên và SĐT null). */
+    public HoInfoResponse findHoByMaHGD(String maHGD) {
+        HoGiaDinh hgd = hoGiaDinhRepository.findById(maHGD)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy hộ " + maHGD));
+        NhanKhauHoGiaDinh chuHo = nhanKhauHoGiaDinhRepository
+                .findFirstByHoGiaDinh_MaHGDAndLaChuHoTrueAndNgayRoiHoIsNull(maHGD)
+                .orElse(null);
+        CanHo canHo = hgd.getCanHo();
+        boolean coNhanKhau = chuHo != null && chuHo.getNhanKhau() != null;
+        return new HoInfoResponse(
+                hgd.getMaHGD(), hgd.getTenHo(), hgd.getTrangThai(),
+                canHo.getMaCanHo(), canHo.getSoCanHo(), canHo.getTang(), canHo.getDienTich(),
+                coNhanKhau ? chuHo.getNhanKhau().getHoTen() : null,
+                coNhanKhau ? chuHo.getNhanKhau().getSoDienThoai() : null);
+    }
+
+    private static boolean contains(String value, String normalizedKeyword) {
+        return value != null && normalize(value).contains(normalizedKeyword);
+    }
+
+    /** Bỏ dấu tiếng Việt, đổi đ thành d, về chữ thường, để "hieu" khớp "Hiếu". */
+    private static String normalize(String s) {
+        String t = Normalizer.normalize(s.trim(), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D');
+        return t.toLowerCase(Locale.ROOT);
     }
 }
