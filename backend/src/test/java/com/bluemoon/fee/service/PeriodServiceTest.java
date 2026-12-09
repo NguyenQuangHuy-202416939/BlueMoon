@@ -22,6 +22,7 @@ import static org.mockito.Mockito.*;
 
 class PeriodServiceTest {
 
+    private DotThuRepository dotRepo;
     private ThongBaoThuRepository tbRepo;
     private KhoanPhaiThuRepository kptRepo;
     private HoGiaDinhQueryService hoQuery;
@@ -30,7 +31,7 @@ class PeriodServiceTest {
 
     @BeforeEach
     void setUp() {
-        DotThuRepository dotRepo = mock(DotThuRepository.class);
+        dotRepo = mock(DotThuRepository.class);
         tbRepo = mock(ThongBaoThuRepository.class);
         kptRepo = mock(KhoanPhaiThuRepository.class);
         LoaiKhoanThuRepository loaiRepo = mock(LoaiKhoanThuRepository.class);
@@ -42,13 +43,15 @@ class PeriodServiceTest {
         dot.setMaDT("DT202610");
         dot.setLoaiDot("THU_PHI_THANG");
         dot.setKyThu("10/2026");
+        dot.setNam(2026);
+        dot.setThang(10);
         dot.setTrangThai("DANG_MO");
         dot.setHanNop(LocalDate.of(2026, 10, 20));
         when(dotRepo.findById("DT202610")).thenReturn(Optional.of(dot));
         when(loaiRepo.findByTrangThaiAndLoaiThuAndChuKyThu("HOAT_DONG", "BAT_BUOC", "HANG_THANG"))
                 .thenReturn(List.of(loai("LKT_DV", "2500"), loai("LKT_QL", "7000")));
         when(tbRepo.findMaHGDByDotThu("DT202610")).thenReturn(Set.of());
-        when(debt.noTheoHo("DT202610")).thenReturn(Map.of());
+        when(debt.noTheoHoTruocKy(2026, 10)).thenReturn(Map.of());
         when(hoQuery.findAllHoDangO()).thenReturn(List.of(
                 new HoDangOResponse("HGD1", "Hộ A", "A101", "A101", 1, new BigDecimal("100"), null, null)));
         when(user.getMaTV()).thenReturn("BQT002");
@@ -78,7 +81,7 @@ class PeriodServiceTest {
 
     @Test
     void coNoCu150k_tong1_100k_vaVanChiHaiDongKhoanPhaiThu() {
-        when(debt.noTheoHo("DT202610")).thenReturn(Map.of("HGD1", new BigDecimal("150000")));
+        when(debt.noTheoHoTruocKy(2026, 10)).thenReturn(Map.of("HGD1", new BigDecimal("150000")));
         service.generate("DT202610");
         ArgumentCaptor<ThongBaoThu> cap = ArgumentCaptor.forClass(ThongBaoThu.class);
         verify(tbRepo).save(cap.capture());
@@ -102,5 +105,42 @@ class PeriodServiceTest {
         assertEquals(0, new BigDecimal("950000").compareTo(r.tongPhaiThu()));
         verify(tbRepo, never()).save(any());
         verify(kptRepo, never()).saveAll(any());
+    }
+
+    @Test
+    void list_traDanhSachKyThuPhiThang() {
+        DotThu d = new DotThu();
+        d.setMaDT("DT202612");
+        d.setTenDotThu("Đợt thu phí tháng 12/2026");
+        d.setLoaiDot("THU_PHI_THANG");
+        d.setKyThu("12/2026");
+        d.setThang(12);
+        d.setNam(2026);
+        when(dotRepo.findByLoaiDotOrderByNamDescThangDesc("THU_PHI_THANG")).thenReturn(List.of(d));
+
+        var list = service.list();
+        assertEquals(1, list.size());
+        assertEquals("DT202612", list.get(0).maDT());
+    }
+
+    @Test
+    void phatHanhDotChuaMo_chuyenTrangThaiSangDangMo() {
+        DotThu dot12 = new DotThu();
+        dot12.setMaDT("DT202612");
+        dot12.setLoaiDot("THU_PHI_THANG");
+        dot12.setKyThu("12/2026");
+        dot12.setNam(2026);
+        dot12.setThang(12);
+        dot12.setTrangThai("CHUA_MO");
+        dot12.setHanNop(LocalDate.of(2026, 12, 20));
+        when(dotRepo.findById("DT202612")).thenReturn(Optional.of(dot12));
+        when(tbRepo.findMaHGDByDotThu("DT202612")).thenReturn(Set.of());
+        when(debt.noTheoHoTruocKy(2026, 12)).thenReturn(Map.of());
+
+        GenerateResultResponse r = service.generate("DT202612");
+        assertEquals(1, r.soHoTaoMoi());
+        assertEquals("DANG_MO", dot12.getTrangThai());
+        verify(dotRepo).save(dot12);
+        verify(debt).noTheoHoTruocKy(2026, 12);
     }
 }

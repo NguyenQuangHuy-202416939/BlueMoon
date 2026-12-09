@@ -12,6 +12,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,15 +41,42 @@ public class NoticeService {
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy thông báo: " + maTB));
 
         List<NoticeLineResponse> lines = new ArrayList<>();
+        BigDecimal daNopKyNay = BigDecimal.ZERO;
+        BigDecimal conNoKyNay = BigDecimal.ZERO;
         for (KhoanPhaiThu k : khoanPhaiThuRepository.findByThongBaoThu_MaTBOrderByMaKPTAsc(maTB)) {
-            lines.add(new NoticeLineResponse("PHI", k.getMoTa(), k.getSoLuong(), k.getDonGia(),
-                    k.getThanhTien(), k.getDaThanhToan()));
+            BigDecimal thanhTien = k.getThanhTien() != null ? k.getThanhTien() : BigDecimal.ZERO;
+            BigDecimal daThanhToan = k.getDaThanhToan() != null ? k.getDaThanhToan() : BigDecimal.ZERO;
+            daNopKyNay = daNopKyNay.add(daThanhToan);
+            BigDecimal conNo = thanhTien.subtract(daThanhToan);
+            if (conNo.signum() > 0) {
+                conNoKyNay = conNoKyNay.add(conNo);
+            }
+            String donVi = k.getLoaiKhoanThu() != null ? donViTheoCachTinh(k.getLoaiKhoanThu().getCachTinh()) : null;
+            lines.add(new NoticeLineResponse("PHI", k.getMoTa(), k.getSoLuong(), donVi, k.getDonGia(),
+                    thanhTien, daThanhToan));
         }
         if (row.getNoCuTonDong() != null && row.getNoCuTonDong().signum() > 0) {
-            lines.add(new NoticeLineResponse("NO_KY_TRUOC", "Nợ kỳ trước", null, null,
-                    row.getNoCuTonDong(), null));
+            lines.add(new NoticeLineResponse("NO_KY_TRUOC", "Nợ kỳ trước (tại thời điểm lập thông báo)",
+                    null, null, null, row.getNoCuTonDong(), null));
         }
-        return new NoticeDetailResponse(NoticeSummaryResponse.from(row), lines);
+        BigDecimal tongNoHienTai = row.getMaHGD() != null
+                ? khoanPhaiThuRepository.tongNoCuaHo(row.getMaHGD())
+                : BigDecimal.ZERO;
+        if (tongNoHienTai == null) {
+            tongNoHienTai = BigDecimal.ZERO;
+        }
+        return new NoticeDetailResponse(NoticeSummaryResponse.from(row), lines, daNopKyNay, conNoKyNay, tongNoHienTai);
+    }
+
+    private static String donViTheoCachTinh(String cachTinh) {
+        if (cachTinh == null) return null;
+        return switch (cachTinh) {
+            case "THEO_DIEN_TICH" -> "m²";
+            case "THEO_PHUONG_TIEN" -> "chiếc";
+            case "THEO_CHI_SO", "CHI_SO_DONG_HO" -> "chỉ số";
+            case "CO_DINH" -> "hộ";
+            default -> null;
+        };
     }
 
     private String blankToNull(String s) {

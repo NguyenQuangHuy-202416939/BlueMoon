@@ -27,6 +27,12 @@ public class DebtQueryService {
                 .collect(Collectors.toMap(NoHoProjection::getMaHGD, NoHoProjection::getTongNo));
     }
 
+    /** Map maHGD -> nợ của các kỳ TRƯỚC (nam, thang). Không bao giờ cộng nhầm kỳ tương lai. */
+    public Map<String, BigDecimal> noTheoHoTruocKy(int nam, int thang) {
+        return khoanPhaiThuRepository.tongNoTheoHoTruocKy(nam, thang).stream()
+                .collect(Collectors.toMap(NoHoProjection::getMaHGD, NoHoProjection::getTongNo));
+    }
+
     public BigDecimal noCuaHo(String maHGD) {
         return khoanPhaiThuRepository.tongNoCuaHo(maHGD);
     }

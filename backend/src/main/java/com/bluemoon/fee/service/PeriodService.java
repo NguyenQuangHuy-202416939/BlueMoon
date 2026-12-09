@@ -38,6 +38,13 @@ public class PeriodService {
     private record HoPlan(HoDangOResponse ho, List<Line> lines, BigDecimal phatSinh, BigDecimal noCu) {}
     private record Plans(List<HoPlan> items, int boQua) {}
 
+    @Transactional(readOnly = true)
+    public List<DotThuResponse> list() {
+        return dotThuRepository.findByLoaiDotOrderByNamDescThangDesc("THU_PHI_THANG").stream()
+                .map(DotThuResponse::from)
+                .toList();
+    }
+
     @Transactional
     public DotThuResponse create(CreatePeriodRequest req) {
         if (req.hanNop().isBefore(req.ngayBatDau())) {
@@ -101,6 +108,10 @@ public class PeriodService {
             }
             khoanPhaiThuRepository.saveAll(rows);
         }
+        if (!plans.items().isEmpty() && "CHUA_MO".equals(dot.getTrangThai())) {
+            dot.setTrangThai("DANG_MO");
+            dotThuRepository.save(dot);
+        }
         return summarize(maDT, plans);
     }
 
@@ -121,7 +132,9 @@ public class PeriodService {
         List<LoaiKhoanThu> loais = loaiKhoanThuRepository
                 .findByTrangThaiAndLoaiThuAndChuKyThu("HOAT_DONG", "BAT_BUOC", "HANG_THANG");
         Set<String> daCo = thongBaoThuRepository.findMaHGDByDotThu(dot.getMaDT());
-        Map<String, BigDecimal> noCu = debtQueryService.noTheoHo(dot.getMaDT());
+        Map<String, BigDecimal> noCu = (dot.getNam() != null && dot.getThang() != null)
+                ? debtQueryService.noTheoHoTruocKy(dot.getNam(), dot.getThang())
+                : debtQueryService.noTheoHo(dot.getMaDT());
 
         List<HoPlan> items = new ArrayList<>();
         int boQua = 0;
