@@ -8,7 +8,7 @@ import type {
   PaymentResponse,
 } from '../../types/fee';
 import { HINH_THUC_TT_LABELS, TRANG_THAI_HO_LABELS } from '../../constants/labels';
-import { getErrorMessage } from '../../utils/error';
+import { getBlobErrorMessage, getErrorMessage } from '../../utils/error';
 import { formatDate, formatDateTime, formatVnd } from '../../utils/format';
 import { useToast } from '../ui/ToastProvider';
 
@@ -47,6 +47,24 @@ export function HouseholdDebtCollectModal({
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<PaymentResponse | null>(null);
+  const [pdfBusy, setPdfBusy] = useState<'open' | 'download' | null>(null);
+
+  async function handleReceiptPdf(mode: 'open' | 'download') {
+    if (!receipt || pdfBusy) return;
+    setPdfBusy(mode);
+    try {
+      if (mode === 'open') {
+        await paymentService.openReceiptPdf(receipt.maTT);
+      } else {
+        await paymentService.downloadReceiptPdf(receipt.maTT);
+        toast.success(`Đã tải phiếu thu PDF (${receipt.maTT})`);
+      }
+    } catch (err) {
+      toast.error(await getBlobErrorMessage(err, 'Không thể tải phiếu thu PDF, vui lòng thử lại'));
+    } finally {
+      setPdfBusy(null);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -303,13 +321,22 @@ export function HouseholdDebtCollectModal({
                 </div>
               )}
 
-              <div className="pt-2 flex justify-end gap-2.5">
+              <div className="pt-2 flex flex-wrap justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => window.print()}
-                  className="rounded-xl border border-[#D8CFC0] bg-white px-4 py-2 text-sm font-medium text-[#44403C] hover:bg-[#F2EDE4] cursor-pointer"
+                  disabled={pdfBusy !== null}
+                  onClick={() => void handleReceiptPdf('open')}
+                  className="rounded-xl border border-[#C9A25B] bg-[#FDF4E3] px-4 py-2 text-sm font-semibold text-[#092E2F] hover:bg-[#C9A25B] disabled:opacity-60 cursor-pointer transition-colors"
                 >
-                  In biên nhận
+                  {pdfBusy === 'open' ? 'Đang mở PDF...' : 'Xem / In phiếu thu PDF'}
+                </button>
+                <button
+                  type="button"
+                  disabled={pdfBusy !== null}
+                  onClick={() => void handleReceiptPdf('download')}
+                  className="rounded-xl border border-[#D8CFC0] bg-white px-4 py-2 text-sm font-medium text-[#44403C] hover:bg-[#F2EDE4] disabled:opacity-60 cursor-pointer transition-colors"
+                >
+                  {pdfBusy === 'download' ? 'Đang tải...' : 'Tải PDF'}
                 </button>
                 <button
                   type="button"

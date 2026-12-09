@@ -11,6 +11,7 @@ export type NavSection =
   | 'temporary-residences'
   | 'fees'
   | 'payments'
+  | 'statistics'
   | 'profile';
 
 interface DashboardLayoutProps {
@@ -40,6 +41,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   { id: 'fees', label: 'Khoản thu & Thông báo', roles: ['KE_TOAN', 'TRUONG_BQT'] },
   { id: 'payments', label: 'Thu tiền & Công nợ', roles: ['KE_TOAN', 'TRUONG_BQT'] },
+  { id: 'statistics', label: 'Thống kê', roles: ['KE_TOAN', 'TRUONG_BQT'] },
   { id: 'profile', label: 'Hồ sơ & Bảo mật' },
 ];
 
@@ -117,19 +119,22 @@ export function DashboardLayout({
             <BlueMoonLogo size="md" theme="dark" />
           </button>
 
-          {/* Center: Glass Pill Navigation (Desktop/Tablet) */}
+          {/* Center: Glass Pill Navigation (Desktop) */}
           <nav
             aria-label="Điều hướng chính"
-            className="hidden md:flex items-center gap-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 p-1"
+            className="hidden xl:flex items-center gap-0.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 p-1 overflow-x-auto"
           >
             {visibleItems.map((item) => {
               const active = activeSection === item.id;
+              const compact = visibleItems.length > 6;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onSelectSection(item.id)}
-                  className={`rounded-full px-4 py-1.5 text-sm whitespace-nowrap transition-all duration-200 ease-out active:scale-[0.97] cursor-pointer ${
+                  className={`rounded-full ${
+                    compact ? 'px-3 py-1.5 text-[13px]' : 'px-4 py-1.5 text-sm'
+                  } whitespace-nowrap transition-all duration-200 ease-out active:scale-[0.97] cursor-pointer ${
                     active
                       ? 'bg-[#C9A25B] text-[#092E2F] font-bold shadow-sm'
                       : 'text-[#F3EFE6]/85 hover:text-white hover:bg-white/10 font-medium'
@@ -259,8 +264,8 @@ export function DashboardLayout({
           </div>
         </div>
 
-        {/* Mobile Pill Navigation */}
-        <div className="md:hidden border-t border-white/10 px-4 py-2 flex items-center gap-1.5 overflow-x-auto">
+        {/* Mobile & Tablet Pill Navigation */}
+        <div className="xl:hidden border-t border-white/10 px-4 py-2 flex items-center gap-1.5 overflow-x-auto">
           {visibleItems.map((item) => {
             const active = activeSection === item.id;
             return (

@@ -23,6 +23,8 @@ Cấu hình trong `com.bluemoon.common.security.SecurityConfig`:
   - `/api/admin/**` — Chỉ dành cho vai trò `ADMIN` (`hasRole("ADMIN")`)
   - `GET /api/apartments/**`, `GET /api/residents/**`, `GET /api/temporary-residences/**` — Dành cho `QUAN_LY_DAN_CU` và `TRUONG_BQT`
   - `POST`/`PUT`/`PATCH`/`DELETE` trên `/api/apartments/**`, `/api/residents/**`, `/api/temporary-residences/**` — Chỉ dành cho `QUAN_LY_DAN_CU`
+  - `GET /api/fees/**`, `GET /api/payments/**`, `GET /api/statistics/**` — Dành cho `KE_TOAN` và `TRUONG_BQT`
+  - `POST`/`PUT`/`PATCH`/`DELETE` trên `/api/fees/**`, `/api/payments/**`, `/api/statistics/**` — Chỉ dành cho `KE_TOAN`
   - Tất cả các endpoint còn lại — Yêu cầu đã xác thực (`authenticated`)
 
 ---
@@ -123,9 +125,32 @@ Các lỗi bảo mật (`SecurityErrorWriter`) và lỗi ứng dụng (`GlobalEx
 | Cư dân (`/api/residents`) | `PUT` | `/api/residents/{maCuDan}` | `QUAN_LY_DAN_CU` | Cập nhật thông tin cá nhân nhân khẩu |
 | Biến động (`/api/residents`) | `POST` | `/api/residents/movements` | `QUAN_LY_DAN_CU` | Ghi nhận biến động (`CHUYEN_DEN`, `CHUYEN_DI`, `DOI_CHU_HO`) |
 | Biến động (`/api/residents`) | `GET` | `/api/residents/movements` | `QUAN_LY_DAN_CU`, `TRUONG_BQT` | Xem lịch sử biến động toàn bộ hoặc theo `maCuDan` |
+| Cư dân (`/api/residents`) | `GET` | `/api/residents/export` | `QUAN_LY_DAN_CU`, `TRUONG_BQT` | Xuất danh sách cư dân ra tệp Excel (`.xlsx`) |
 | Tạm trú/vắng (`/api/temporary-residences`) | `GET` | `/api/temporary-residences` | `QUAN_LY_DAN_CU`, `TRUONG_BQT` | Tra cứu danh sách phiếu tạm trú / tạm vắng |
 | Tạm trú/vắng (`/api/temporary-residences`) | `POST` | `/api/temporary-residences` | `QUAN_LY_DAN_CU` | Lập phiếu tạm trú / tạm vắng mới |
 | Tạm trú/vắng (`/api/temporary-residences`) | `PATCH` | `/api/temporary-residences/{maKhaiBao}/status` | `QUAN_LY_DAN_CU` | Cập nhật trạng thái phiếu (`HIEU_LUC`, `HET_HAN`, `DA_HUY`) |
+| Tạm trú/vắng (`/api/temporary-residences`) | `PATCH` | `/api/temporary-residences/{maKhaiBao}/end-date` | `QUAN_LY_DAN_CU` | Cập nhật ngày kết thúc phiếu tạm trú / tạm vắng |
+| Tạm trú/vắng (`/api/temporary-residences`) | `GET` | `/api/temporary-residences/export` | `QUAN_LY_DAN_CU`, `TRUONG_BQT` | Xuất danh sách tạm trú / tạm vắng ra tệp Excel (`.xlsx`) |
+| Khoản thu (`/api/fees`) | `GET` | `/api/fees/types` | `KE_TOAN`, `TRUONG_BQT` | Danh sách loại khoản thu bắt buộc & tự nguyện |
+| Khoản thu (`/api/fees`) | `PUT` | `/api/fees/types/{maLKT}/price` | `KE_TOAN` | Cập nhật đơn giá khoản thu bắt buộc |
+| Khoản thu (`/api/fees`) | `POST` | `/api/fees/types` | `KE_TOAN` | Tạo quỹ đóng góp tự nguyện mới |
+| Đợt thu (`/api/fees`) | `GET` | `/api/fees/periods` | `KE_TOAN`, `TRUONG_BQT` | Danh sách các kỳ thu phí hàng tháng |
+| Đợt thu (`/api/fees`) | `POST` | `/api/fees/periods` | `KE_TOAN` | Mở kỳ thu phí hàng tháng mới |
+| Đợt thu (`/api/fees`) | `POST` | `/api/fees/periods/{maDT}/preview` | `KE_TOAN` | Xem trước kết quả phát hành thông báo phí tháng |
+| Đợt thu (`/api/fees`) | `POST` | `/api/fees/periods/{maDT}/generate` | `KE_TOAN` | Phát hành thông báo phí tháng cho toàn bộ hộ đang ở |
+| Đợt đóng góp (`/api/fees`) | `GET` | `/api/fees/campaigns` | `KE_TOAN`, `TRUONG_BQT` | Danh sách các đợt vận động đóng góp tự nguyện |
+| Đợt đóng góp (`/api/fees`) | `POST` | `/api/fees/campaigns` | `KE_TOAN` | Tạo đợt vận động đóng góp tự nguyện |
+| Thông báo (`/api/fees`) | `GET` | `/api/fees/notices` | `KE_TOAN`, `TRUONG_BQT` | Tìm kiếm / phân trang danh sách thông báo thu phí |
+| Thông báo (`/api/fees`) | `GET` | `/api/fees/notices/{maTB}` | `KE_TOAN`, `TRUONG_BQT` | Xem chi tiết các dòng của thông báo thu phí |
+| Thu phí (`/api/payments`) | `GET` | `/api/payments/households` | `KE_TOAN`, `TRUONG_BQT` | Tra cứu danh sách hộ đang ở kèm tổng dư nợ |
+| Thu phí (`/api/payments`) | `GET` | `/api/payments/households/{maHGD}/debt` | `KE_TOAN`, `TRUONG_BQT` | Xem chi tiết công nợ từng dòng của hộ (kể cả hộ đã chuyển đi) |
+| Thu phí (`/api/payments`) | `POST` | `/api/payments/preview` | `KE_TOAN` | Xem trước phương án gạch nợ tự động theo kỳ cũ nhất |
+| Thu phí (`/api/payments`) | `POST` | `/api/payments` | `KE_TOAN` | Thu tiền gạch nợ phí bắt buộc kết hợp đóng góp tự nguyện |
+| Thu phí (`/api/payments`) | `GET` | `/api/payments/{maTT}/receipt` | `KE_TOAN`, `TRUONG_BQT` | Xuất phiếu thu PDF (khổ A5) theo mã phiếu thu |
+| Thống kê (`/api/statistics`) | `GET` | `/api/statistics/dashboard` | `KE_TOAN`, `TRUONG_BQT` | Dashboard tổng thu, tổng nợ, thu theo khoản, kỳ thu, đợt quỹ & phiếu thu gần đây |
+| Thống kê (`/api/statistics`) | `GET` | `/api/statistics/debtors` | `KE_TOAN`, `TRUONG_BQT` | Danh sách toàn bộ hộ gia đình còn nợ (hỗ trợ lọc `maDT`, `keyword`) |
+| Thống kê (`/api/statistics`) | `GET` | `/api/statistics/debtors/export` | `KE_TOAN`, `TRUONG_BQT` | Xuất danh sách hộ còn nợ ra tệp Excel (`.xlsx`) |
+| Thống kê (`/api/statistics`) | `GET` | `/api/statistics/campaigns/donations` | `KE_TOAN`, `TRUONG_BQT` | Danh sách cư dân / hộ gia đình đã quyên góp quỹ tự nguyện (lọc theo `maDT`, `maLKT`, `keyword`) |
 
 ---
 

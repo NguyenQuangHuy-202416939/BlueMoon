@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AccountsSection } from './components/AccountsSection';
 import { FeesSection } from './components/FeesSection';
 import { PaymentsSection } from './components/PaymentsSection';
+import { StatisticsSection } from './components/StatisticsSection';
 import { ApartmentsSection } from './components/ApartmentsSection';
 import { DashboardLayout, type NavSection } from './components/DashboardLayout';
 import { LoginPage } from './components/LoginPage';
@@ -98,7 +99,10 @@ export function App() {
       activeSection === 'residents' ||
       activeSection === 'temporary-residences') &&
       !canViewResidentModules) ||
-    ((activeSection === 'fees' || activeSection === 'payments') && !canViewFeeModules)
+    ((activeSection === 'fees' ||
+      activeSection === 'payments' ||
+      activeSection === 'statistics') &&
+      !canViewFeeModules)
       ? 'overview'
       : activeSection;
 
@@ -136,6 +140,9 @@ export function App() {
         )}
         {effectiveSection === 'payments' && canViewFeeModules && (
           <PaymentsSection canEdit={canEditFeeModules} />
+        )}
+        {effectiveSection === 'statistics' && canViewFeeModules && (
+          <StatisticsSection canEdit={canEditFeeModules} />
         )}
         {effectiveSection === 'profile' && (
           <ProfileSection

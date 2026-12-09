@@ -42,6 +42,11 @@ export const feeService = {
     return data;
   },
 
+  async listPeriods(): Promise<DotThuResponse[]> {
+    const { data } = await axiosClient.get<DotThuResponse[]>('/api/fees/periods');
+    return data;
+  },
+
   async createPeriod(payload: CreatePeriodRequest): Promise<DotThuResponse> {
     const { data } = await axiosClient.post<DotThuResponse>('/api/fees/periods', payload);
     return data;
