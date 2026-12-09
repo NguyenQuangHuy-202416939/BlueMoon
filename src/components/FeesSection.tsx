@@ -43,7 +43,6 @@ type NoticeStatusFilter = '' | TrangThaiThongBao;
 export function FeesSection({ canEdit }: FeesSectionProps) {
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<ActiveTab>('notices');
-  const [bannerImgError, setBannerImgError] = useState(false);
 
   const [feeTypes, setFeeTypes] = useState<LoaiKhoanThuResponse[]>([]);
   const [campaigns, setCampaigns] = useState<DotThuResponse[]>([]);
@@ -73,12 +72,23 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
     setLoadingBase(true);
     setError(null);
     try {
-      const [typesList, campaignsList] = await Promise.all([
+      const [typesList, campaignsList, periodsList] = await Promise.all([
         feeService.listTypes(),
         feeService.listCampaigns(),
+        feeService.listPeriods().catch(() => [] as DotThuResponse[]),
       ]);
       setFeeTypes(typesList);
       setCampaigns(campaignsList);
+      if (periodsList.length > 0) {
+        setCreatedPeriods((prev) => {
+          const map = new Map<string, DotThuResponse>();
+          for (const p of periodsList) map.set(p.maDT, p);
+          for (const p of prev) {
+            if (!map.has(p.maDT)) map.set(p.maDT, p);
+          }
+          return Array.from(map.values());
+        });
+      }
     } catch (err) {
       const msg = getErrorMessage(err);
       setError(msg);
@@ -149,148 +159,168 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
       .sort((a, b) => b.maDT.localeCompare(a.maDT));
   }, [createdPeriods, discoveredPeriods]);
 
+  const generatablePeriods = useMemo(() => {
+    const lockedIds = new Set(
+      createdPeriods.filter((p) => p.trangThai === 'DA_KHOA').map((p) => p.maDT),
+    );
+    return knownPeriods.filter((p) => !lockedIds.has(p.maDT));
+  }, [createdPeriods, knownPeriods]);
+
   const activeTypesCount = feeTypes.filter((t) => t.trangThai === 'HOAT_DONG').length;
   const openCampaignsCount = campaigns.filter((c) => c.trangThai !== 'DA_KHOA').length;
   const notices = noticePage?.content ?? [];
   const totalNotices = noticePage?.totalElements ?? 0;
 
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <section className="rounded-2xl bg-[#092E2F] border border-[#092E2F] p-6 sm:p-7 text-white relative overflow-hidden">
-        {!bannerImgError && (
-          <img
-            src="/images/banner-overview.jpg"
-            alt=""
-            aria-hidden="true"
-            onError={() => setBannerImgError(true)}
-            className="pointer-events-none absolute inset-y-0 right-0 h-full w-full lg:w-[68%] object-cover object-center"
-          />
-        )}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(90deg, #092E2F 32%, rgba(9, 46, 47, 0.93) 45%, rgba(9, 46, 47, 0.36) 68%, rgba(9, 46, 47, 0.08) 100%)',
-          }}
-        />
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white drop-shadow-sm">
-                Quản lý Khoản thu &amp; Thông báo phí
+    <div className="space-y-5">
+      {/* Compact Page Header */}
+      <header className="rounded-2xl bg-[#FCFBF8] border border-[#D8CFC0] border-l-4 border-l-[#092E2F] px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="h-10 w-10 rounded-xl bg-[#092E2F] text-[#F4DDA9] flex items-center justify-center shrink-0">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z"
+              />
+            </svg>
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#092E2F]">
+                Khoản thu &amp; Thông báo phí
               </h2>
-              <span className="inline-flex items-center rounded-full border border-[#C9A25B]/50 bg-[#C9A25B]/20 backdrop-blur-sm px-3 py-0.5 font-mono text-xs font-semibold text-[#F4DDA9]">
-                {activeTypesCount} khoản đang dùng · {campaigns.length} đợt quỹ
-              </span>
               {!canEdit && (
-                <span className="inline-flex items-center rounded-full border border-white/25 bg-white/10 backdrop-blur-sm px-2.5 py-0.5 text-[11px] font-medium text-white/90">
-                  Chế độ chỉ xem
+                <span className="inline-flex items-center rounded-full border border-[#D8CFC0] bg-[#F2EDE4] px-2.5 py-0.5 text-[11px] font-medium text-[#57534E]">
+                  Chỉ xem
                 </span>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-white/85 max-w-2xl">
-              Thiết lập đơn giá dịch vụ, mở kỳ thu phí tháng, phát hành thông báo thu cho các hộ và
-              quản lý các đợt đóng góp tự nguyện.
+            <p className="text-xs text-[#57534E] truncate">
+              Cấu hình đơn giá dịch vụ, mở kỳ thu tháng, phát hành thông báo và quản lý quỹ đóng góp
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={loadingBase || loadingNotices}
-              onClick={() => {
-                void loadBaseData();
-                void loadNotices();
-              }}
-              className="rounded-full bg-white/10 backdrop-blur-md border border-white/20 hover:bg-white/20 px-4 py-2 text-xs sm:text-sm font-medium text-white disabled:opacity-60 cursor-pointer transition-colors"
-            >
-              Làm mới
-            </button>
-
-            {canEdit && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setCreateTypeOpen(true)}
-                  className="rounded-full border border-white/25 bg-white/10 backdrop-blur-md hover:bg-white/20 px-3.5 py-2 text-xs sm:text-sm font-medium text-white cursor-pointer transition-colors"
-                >
-                  + Quỹ tự nguyện
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCreateCampaignOpen(true)}
-                  className="rounded-full border border-[#C9A25B]/60 bg-[#092E2F]/60 backdrop-blur-md hover:bg-[#C9A25B]/25 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#F4DDA9] cursor-pointer transition-colors"
-                >
-                  + Đợt đóng góp
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCreatePeriodOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#C9A25B] hover:bg-[#D4B06A] px-4 py-2 text-xs sm:text-sm font-bold text-[#092E2F] cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.97]"
-                >
-                  + Lập kỳ thu tháng
-                </button>
-              </>
-            )}
-          </div>
         </div>
-      </section>
 
-      {/* Summary Cards */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <FeeSummaryCard
-          label="Thông báo thu"
-          subtitle="Theo bộ lọc hiện tại"
-          value={totalNotices}
-          loading={loadingNotices}
-          active={activeTab === 'notices'}
-          onClick={() => setActiveTab('notices')}
-          tone="bg-[#EDF2F0] border-[#C8DAD4] text-[#092E2F]"
-          iconBg="bg-[#DCE7E3] text-[#0B3B3C]"
-        />
-        <FeeSummaryCard
-          label="Khoản thu hoạt động"
-          subtitle={`Tổng ${feeTypes.length} loại khoản thu`}
-          value={activeTypesCount}
-          loading={loadingBase}
-          active={activeTab === 'types'}
-          onClick={() => setActiveTab('types')}
-          tone="bg-[#E6F4EE] border-[#B3DEC9] text-[#0B5A48]"
-          iconBg="bg-[#CFEAD9] text-[#0B5A48]"
-        />
-        <FeeSummaryCard
-          label="Đợt đóng góp quỹ"
-          subtitle={`${openCampaignsCount} đợt đang nhận`}
-          value={campaigns.length}
-          loading={loadingBase}
-          active={activeTab === 'campaigns'}
-          onClick={() => setActiveTab('campaigns')}
-          tone="bg-[#FDF4E3] border-[#F2D69E] text-[#8F6820]"
-          iconBg="bg-[#F7E4BA] text-[#8F6820]"
-        />
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                onClick={() => setCreateTypeOpen(true)}
+                className="rounded-xl border border-[#D8CFC0] bg-white hover:bg-[#F2EDE4] px-3 py-2 text-xs font-medium text-[#44403C] cursor-pointer transition-colors"
+              >
+                + Quỹ tự nguyện
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateCampaignOpen(true)}
+                className="rounded-xl border border-[#C9A25B] bg-[#FDF4E3] hover:bg-[#C9A25B] px-3 py-2 text-xs font-semibold text-[#092E2F] cursor-pointer transition-colors"
+              >
+                + Đợt đóng góp
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreatePeriodOpen(true)}
+                className="rounded-xl bg-[#0B3B3C] hover:bg-[#124E4F] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer transition-colors"
+              >
+                + Lập kỳ thu tháng
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            disabled={loadingBase || loadingNotices}
+            onClick={() => {
+              void loadBaseData();
+              void loadNotices();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8CFC0] bg-white hover:bg-[#F2EDE4] px-3 py-2 text-xs font-medium text-[#44403C] disabled:opacity-60 cursor-pointer transition-colors"
+          >
+            <svg
+              className={`h-3.5 w-3.5 ${loadingBase || loadingNotices ? 'animate-spin' : ''}`}
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"
+              />
+            </svg>
+            <span>Làm mới</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Clean KPI Strip (metrics only + 1 primary generate action) */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-2xl border border-[#D8CFC0] bg-[#FCFBF8] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#57534E]">Thông báo thu</span>
+            <span className="h-2.5 w-2.5 rounded-full bg-[#092E2F]" />
+          </div>
+          {loadingNotices ? (
+            <Skeleton className="mt-2 h-7 w-14" />
+          ) : (
+            <div className="mt-1.5 font-mono text-2xl font-bold text-[#092E2F]">{totalNotices}</div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-[#D8CFC0] bg-[#FCFBF8] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#57534E]">Khoản đang áp dụng</span>
+            <span className="h-2.5 w-2.5 rounded-full bg-[#0B5A48]" />
+          </div>
+          {loadingBase ? (
+            <Skeleton className="mt-2 h-7 w-14" />
+          ) : (
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-bold text-[#0B5A48]">
+                {activeTypesCount}
+              </span>
+              <span className="text-xs text-[#78716C]">/ {feeTypes.length} loại</span>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-[#D8CFC0] bg-[#FCFBF8] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#57534E]">Đợt quỹ đóng góp</span>
+            <span className="h-2.5 w-2.5 rounded-full bg-[#C9A25B]" />
+          </div>
+          {loadingBase ? (
+            <Skeleton className="mt-2 h-7 w-14" />
+          ) : (
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-bold text-[#8F6820]">
+                {campaigns.length}
+              </span>
+              <span className="text-xs text-[#78716C]">({openCampaignsCount} đang nhận)</span>
+            </div>
+          )}
+        </div>
+
         <button
           type="button"
           disabled={!canEdit}
           onClick={() => setGenerateModal({ open: true })}
-          className={`text-left rounded-2xl border p-4 sm:p-5 flex items-center justify-between gap-3 transition-all duration-200 ease-out ${
+          className={`text-left rounded-2xl border p-4 flex items-center justify-between gap-3 transition-all duration-200 ${
             canEdit
-              ? 'bg-[#EBF0F8] border-[#C5D3EB] text-[#1E3A6D] cursor-pointer hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]'
+              ? 'bg-[#FDF4E3] border-[#C9A25B] text-[#092E2F] cursor-pointer hover:bg-[#F7E5BC] hover:shadow-sm'
               : 'bg-[#F2EDE4] border-[#D8CFC0] text-[#78716C] cursor-default'
           }`}
         >
           <div className="min-w-0">
-            <div className="text-xs font-bold text-[#44403C] truncate">Phát hành thông báo</div>
-            <div className="mt-1 font-mono text-lg sm:text-xl font-bold truncate">
-              {canEdit ? 'Xem trước / Tạo' : 'Chỉ xem'}
-            </div>
-            <div className="mt-1 text-[11px] text-[#57534E] truncate">
-              {canEdit ? 'Chốt sổ phí theo kỳ tháng' : 'Chỉ Kế toán được phát hành'}
+            <div className="text-xs font-semibold text-[#8F6820]">Phát hành thông báo</div>
+            <div className="mt-1 text-sm sm:text-base font-bold truncate">
+              {canEdit ? 'Xem trước & Chốt sổ →' : 'Chỉ Kế toán'}
             </div>
           </div>
-          <div className="h-11 w-11 rounded-full bg-[#D5E0F2] text-[#1E3A6D] flex items-center justify-center shrink-0">
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+          <div className="h-9 w-9 rounded-xl bg-[#092E2F] text-[#F4DDA9] flex items-center justify-center shrink-0">
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 10.5v6m3-3H9m4.06-7.19l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z" />
             </svg>
           </div>
@@ -410,9 +440,13 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
                   <th className="px-3 py-3.5">Căn hộ &amp; Hộ gia đình</th>
                   <th className="px-3 py-3.5">Hạn nộp</th>
                   <th className="px-3 py-3.5 text-right">Phát sinh kỳ</th>
-                  <th className="px-3 py-3.5 text-right">Nợ cũ</th>
-                  <th className="px-3 py-3.5 text-right">Tổng thông báo</th>
-                  <th className="px-3 py-3.5">Trạng thái</th>
+                  <th className="px-3 py-3.5 text-right" title="Ảnh chụp nợ cũ tại thời điểm lập thông báo">
+                    Nợ cũ (lúc lập)
+                  </th>
+                  <th className="px-3 py-3.5 text-right" title="Tổng phát sinh + nợ cũ chụp tại ngày lập">
+                    Tổng lúc lập
+                  </th>
+                  <th className="px-3 py-3.5">Trạng thái kỳ</th>
                   <th className="px-4 py-3.5 text-right">Chi tiết</th>
                 </tr>
               </thead>
@@ -728,13 +762,14 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
       {generateModal.open && canEdit && (
         <PeriodGenerateModal
           initialMaDT={generateModal.maDT}
-          knownPeriods={knownPeriods}
+          knownPeriods={generatablePeriods}
           onClose={() => setGenerateModal({ open: false })}
           onGenerated={(res) => {
             setGenerateModal({ open: false });
             setNoticeMaDT(res.maDT);
             setPageIndex(0);
             setActiveTab('notices');
+            void loadBaseData();
             void loadNotices();
           }}
         />
@@ -742,51 +777,5 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
 
       {detailMaTB && <NoticeDetailModal maTB={detailMaTB} onClose={() => setDetailMaTB(null)} />}
     </div>
-  );
-}
-
-function FeeSummaryCard({
-  label,
-  subtitle,
-  value,
-  loading,
-  active,
-  onClick,
-  tone,
-  iconBg,
-}: {
-  label: string;
-  subtitle: string;
-  value: number;
-  loading: boolean;
-  active: boolean;
-  onClick: () => void;
-  tone: string;
-  iconBg: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`text-left rounded-2xl border p-4 sm:p-5 flex items-center justify-between gap-3 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] ${tone} ${
-        active ? 'ring-2 ring-[#0B3B3C] ring-offset-2 ring-offset-[#E6DFD3] shadow-md' : ''
-      }`}
-    >
-      <div className="min-w-0">
-        <div className="text-xs font-bold text-[#44403C] truncate">{label}</div>
-        {loading ? (
-          <Skeleton className="mt-2 h-7 w-14" />
-        ) : (
-          <div className="mt-1 font-mono text-2xl sm:text-3xl font-bold">{value}</div>
-        )}
-        <div className="mt-1 text-[11px] text-[#57534E] truncate">{subtitle}</div>
-      </div>
-      <div className={`h-11 w-11 rounded-full flex items-center justify-center shrink-0 ${iconBg}`}>
-        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z" />
-        </svg>
-      </div>
-    </button>
   );
 }

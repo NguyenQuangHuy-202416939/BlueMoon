@@ -5,6 +5,7 @@ import {
   feeService,
   paymentService,
   residentService,
+  statisticsService,
   temporaryResidenceService,
 } from '../services';
 import type { AccountResponse, MeResponse, VaiTro } from '../types/account';
@@ -18,6 +19,7 @@ import type {
   HouseholdDebtSummary,
   LoaiKhoanThuResponse,
 } from '../types/fee';
+import type { StatisticsDashboardResponse } from '../types/statistics';
 import { formatVnd } from '../utils/format';
 import {
   TRANG_THAI_BADGES,
@@ -118,6 +120,7 @@ export function OverviewSection({
     campaigns: DotThuResponse[];
     households: HouseholdDebtSummary[];
     totalNotices: number;
+    dashboard: StatisticsDashboardResponse | null;
   } | null>(null);
   const [loadingFeeStats, setLoadingFeeStats] = useState(false);
 
@@ -125,17 +128,19 @@ export function OverviewSection({
     if (!canViewFeeModules) return;
     setLoadingFeeStats(true);
     try {
-      const [feeTypes, campaigns, households, noticePage] = await Promise.all([
+      const [feeTypes, campaigns, households, noticePage, dashboard] = await Promise.all([
         feeService.listTypes(),
         feeService.listCampaigns(),
         paymentService.searchHouseholds(),
         feeService.searchNotices({ page: 0, size: 1 }),
+        statisticsService.getDashboard().catch(() => null),
       ]);
       setFeeStats({
         feeTypes,
         campaigns,
         households,
         totalNotices: noticePage.totalElements,
+        dashboard,
       });
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -249,11 +254,14 @@ export function OverviewSection({
     const activeTemp = tempResidences.filter((t) => t.trangThai === 'HIEU_LUC').length;
     const activeFeeTypes = (feeStats?.feeTypes ?? []).filter((f) => f.trangThai === 'HOAT_DONG').length;
     const openCampaigns = (feeStats?.campaigns ?? []).filter((c) => c.trangThai !== 'DA_KHOA').length;
-    const debtorHouseholds = (feeStats?.households ?? []).filter((h) => h.tongNo > 0).length;
-    const totalOutstandingDebt = (feeStats?.households ?? []).reduce(
-      (sum, h) => sum + (h.tongNo ?? 0),
-      0,
-    );
+    const debtorHouseholds =
+      feeStats?.dashboard?.soHoConNo ??
+      (feeStats?.households ?? []).filter((h) => h.tongNo > 0).length;
+    const totalOutstandingDebt =
+      feeStats?.dashboard?.tongNo ??
+      (feeStats?.households ?? []).reduce((sum, h) => sum + (h.tongNo ?? 0), 0);
+    const totalCollected = feeStats?.dashboard?.tongThu ?? 0;
+    const totalReceipts = feeStats?.dashboard?.soPhieuThu ?? 0;
 
     return (
       <div className="space-y-6">
@@ -372,19 +380,19 @@ export function OverviewSection({
 
                 <button
                   type="button"
-                  onClick={() => onNavigate('fees')}
+                  onClick={() => onNavigate('statistics')}
                   className="text-left rounded-xl border border-l-4 border-[#B3DEC9] border-l-[#0B5A48] bg-[#E6F4EE] px-4 py-3.5 cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98]"
                 >
-                  <div className="text-xs font-semibold text-[#57534E]">Khoản thu áp dụng</div>
+                  <div className="text-xs font-semibold text-[#57534E]">Tổng thực thu lũy kế</div>
                   {loadingFeeStats ? (
-                    <Skeleton className="mt-2 h-7 w-12" />
+                    <Skeleton className="mt-2 h-7 w-24" />
                   ) : (
-                    <div className="mt-1 font-mono text-2xl font-bold text-[#0B5A48]">
-                      {activeFeeTypes}
+                    <div className="mt-1 font-mono text-lg sm:text-xl font-bold text-[#0B5A48] truncate">
+                      {formatVnd(totalCollected)}
                     </div>
                   )}
                   <div className="mt-1 text-[11px] font-medium text-[#0B5A48]">
-                    Xem bảng đơn giá →
+                    {totalReceipts} phiếu thu · {activeFeeTypes} khoản đang dùng →
                   </div>
                 </button>
 
@@ -410,8 +418,15 @@ export function OverviewSection({
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => onNavigate('payments')}
+                  onClick={() => onNavigate('statistics')}
                   className="rounded-xl bg-[#0B3B3C] hover:bg-[#124E4F] px-4 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer transition-colors"
+                >
+                  Mở Thống kê &amp; Xuất báo cáo →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('payments')}
+                  className="rounded-xl border border-[#C9A25B] bg-[#FDF4E3] hover:bg-[#C9A25B] px-4 py-2 text-xs sm:text-sm font-semibold text-[#092E2F] cursor-pointer transition-colors"
                 >
                   Mở Thu tiền &amp; Công nợ →
                 </button>

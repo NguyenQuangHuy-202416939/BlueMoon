@@ -841,6 +841,19 @@ export function NoticeDetailModal({
   }, [maTB, toast]);
 
   const tb = detail?.thongBao;
+  const daNopKyNay = detail?.daNopKyNay ?? 0;
+  const conNoKyNay = detail?.conNoKyNay ?? (tb ? Math.max(0, tb.tienPhatSinhKyNay - daNopKyNay) : 0);
+  const tongNoHienTaiHo = detail?.tongNoHienTaiHo;
+  const snapshotMismatch =
+    tb !== undefined &&
+    tongNoHienTaiHo !== undefined &&
+    Math.round(tongNoHienTaiHo) !== Math.round(conNoKyNay + tb.noCuTonDong);
+
+  function formatQuantityWithUnit(soLuong: number | null, donVi?: string | null): string {
+    if (soLuong === null || soLuong === undefined) return '—';
+    const cleanNum = Number(soLuong).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+    return donVi ? `${cleanNum} ${donVi}` : cleanNum;
+  }
 
   return (
     <div className="animate-fade-in fixed inset-0 z-50 bg-stone-950/55 backdrop-blur-[2px] flex items-center justify-center p-4">
@@ -854,7 +867,8 @@ export function NoticeDetailModal({
             <h3 className="text-base font-bold text-[#092E2F]">Chi tiết thông báo thu · {maTB}</h3>
             {tb && (
               <p className="text-xs text-[#57534E] mt-0.5">
-                Phòng {tb.soCanHo} · {tb.tenHo} · Kỳ {tb.kyThu}
+                Phòng {tb.soCanHo} · {tb.tenHo} · Kỳ {tb.kyThu} · Lập {formatDate(tb.ngayLap)} → Hạn{' '}
+                {formatDate(tb.hanNop)}
               </p>
             )}
           </div>
@@ -882,7 +896,7 @@ export function NoticeDetailModal({
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="rounded-xl border border-[#D8CFC0] bg-white p-3">
-                  <div className="text-[11px] text-[#78716C]">Trạng thái</div>
+                  <div className="text-[11px] text-[#78716C]">Trạng thái kỳ này</div>
                   <span
                     className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                       TRANG_THAI_THONG_BAO_BADGES[tb.trangThai]
@@ -892,31 +906,71 @@ export function NoticeDetailModal({
                   </span>
                 </div>
                 <div className="rounded-xl border border-[#D8CFC0] bg-white p-3">
-                  <div className="text-[11px] text-[#78716C]">Ngày lập / Hạn nộp</div>
-                  <div className="mt-1 font-mono text-xs font-semibold text-[#1C1917]">
-                    {formatDate(tb.ngayLap)} → {formatDate(tb.hanNop)}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-[#D8CFC0] bg-white p-3">
                   <div className="text-[11px] text-[#78716C]">Phát sinh kỳ này</div>
                   <div className="mt-1 font-mono text-sm font-bold text-[#092E2F]">
                     {formatVnd(tb.tienPhatSinhKyNay)}
                   </div>
+                  <div className="text-[10px] text-[#78716C] mt-0.5">
+                    Còn thiếu kỳ này: {formatVnd(conNoKyNay)}
+                  </div>
                 </div>
-                <div className="rounded-xl border border-[#B3DEC9] bg-[#E6F4EE] p-3">
-                  <div className="text-[11px] text-[#0B5A48]">Tổng cộng thông báo</div>
-                  <div className="mt-1 font-mono text-sm font-bold text-[#0B5A48]">
+                <div className="rounded-xl border border-[#F2D69E] bg-[#FDF4E3]/70 p-3">
+                  <div className="text-[11px] text-[#8F6820]">Tổng lúc lập ({formatDate(tb.ngayLap)})</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-[#8F6820]">
                     {formatVnd(tb.tongSoTien)}
+                  </div>
+                  <div className="text-[10px] text-[#8F6820] mt-0.5">
+                    Gồm nợ cũ lúc lập: {formatVnd(tb.noCuTonDong)}
+                  </div>
+                </div>
+                <div
+                  className={`rounded-xl border p-3 ${
+                    (tongNoHienTaiHo ?? 0) > 0
+                      ? 'border-[#F1C4CC] bg-[#FBECEF]'
+                      : 'border-[#B3DEC9] bg-[#E6F4EE]'
+                  }`}
+                >
+                  <div
+                    className={`text-[11px] ${
+                      (tongNoHienTaiHo ?? 0) > 0 ? 'text-[#BE314F]' : 'text-[#0B5A48]'
+                    }`}
+                  >
+                    Tổng nợ hiện tại của hộ
+                  </div>
+                  <div
+                    className={`mt-1 font-mono text-sm font-bold ${
+                      (tongNoHienTaiHo ?? 0) > 0 ? 'text-[#BE314F]' : 'text-[#0B5A48]'
+                    }`}
+                  >
+                    {formatVnd(tongNoHienTaiHo ?? conNoKyNay)}
+                  </div>
+                  <div className="text-[10px] text-[#57534E] mt-0.5">
+                    Số dư thực tế tính đến hiện tại
                   </div>
                 </div>
               </div>
+
+              {snapshotMismatch && (
+                <div className="rounded-xl border border-[#F2D69E] bg-[#FDF4E3] px-4 py-2.5 text-xs text-[#8F6820]">
+                  <strong>Lưu ý đối chiếu nợ cũ:</strong> Mục <em>Nợ kỳ trước</em> (
+                  <span className="font-mono font-semibold">{formatVnd(tb.noCuTonDong)}</span>) là
+                  ảnh chụp tại ngày lập thông báo{' '}
+                  <span className="font-mono font-semibold">{formatDate(tb.ngayLap)}</span>. Sau
+                  thời điểm đó hộ đã phát sinh thanh toán trừ vào kỳ trước hoặc thêm kỳ mới, nên{' '}
+                  <strong>tổng nợ thực tế hiện tại</strong> của hộ là{' '}
+                  <span className="font-mono font-bold">
+                    {formatVnd(tongNoHienTaiHo ?? 0)}
+                  </span>{' '}
+                  (đây là số tiền được chuyển sang làm nợ cũ khi lập kỳ tiếp theo).
+                </div>
+              )}
 
               <div className="rounded-xl border border-[#D8CFC0] overflow-hidden">
                 <table className="w-full divide-y divide-[#E2DACB] text-sm">
                   <thead className="bg-[#113C3D] text-left text-[11px] font-semibold uppercase tracking-wider text-[#F3EFE6]">
                     <tr>
                       <th className="px-4 py-2.5">Khoản mục</th>
-                      <th className="px-3 py-2.5 text-right">SL</th>
+                      <th className="px-3 py-2.5 text-right">Đơn vị</th>
                       <th className="px-3 py-2.5 text-right">Đơn giá</th>
                       <th className="px-3 py-2.5 text-right">Thành tiền</th>
                       <th className="px-4 py-2.5 text-right">Đã nộp</th>
@@ -935,8 +989,8 @@ export function NoticeDetailModal({
                         <td className="px-4 py-2.5 text-xs font-medium text-[#1C1917]">
                           {line.moTa}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E]">
-                          {line.soLuong !== null ? line.soLuong : '—'}
+                        <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E] whitespace-nowrap">
+                          {formatQuantityWithUnit(line.soLuong, line.donVi)}
                         </td>
                         <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E]">
                           {line.donGia !== null ? formatVnd(line.donGia) : '—'}

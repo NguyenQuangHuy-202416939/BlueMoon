@@ -89,6 +89,7 @@ export interface NoticeLineResponse {
   loai: 'PHI' | 'NO_KY_TRUOC';
   moTa: string;
   soLuong: number | null;
+  donVi?: string | null;
   donGia: number | null;
   thanhTien: number;
   daThanhToan: number | null;
@@ -97,6 +98,9 @@ export interface NoticeLineResponse {
 export interface NoticeDetailResponse {
   thongBao: NoticeSummaryResponse;
   cacDong: NoticeLineResponse[];
+  daNopKyNay?: number;
+  conNoKyNay?: number;
+  tongNoHienTaiHo?: number;
 }
 
 export interface NoticeSearchParams {
