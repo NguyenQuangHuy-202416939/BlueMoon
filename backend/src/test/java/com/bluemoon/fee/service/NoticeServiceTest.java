@@ -1,0 +1,89 @@
+package com.bluemoon.fee.service;
+
+import com.bluemoon.common.exception.NotFoundException;
+import com.bluemoon.fee.dto.NoticeDetailResponse;
+import com.bluemoon.fee.entity.KhoanPhaiThu;
+import com.bluemoon.fee.repository.KhoanPhaiThuRepository;
+import com.bluemoon.fee.repository.NoticeRow;
+import com.bluemoon.fee.repository.ThongBaoThuRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageImpl;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class NoticeServiceTest {
+
+    private ThongBaoThuRepository tbRepo;
+    private KhoanPhaiThuRepository kptRepo;
+    private NoticeService service;
+
+    @BeforeEach
+    void setUp() {
+        tbRepo = mock(ThongBaoThuRepository.class);
+        kptRepo = mock(KhoanPhaiThuRepository.class);
+        service = new NoticeService(tbRepo, kptRepo);
+    }
+
+    private NoticeRow row(String noCu) {
+        NoticeRow r = mock(NoticeRow.class);
+        when(r.getMaTB()).thenReturn("TB1");
+        when(r.getNoCuTonDong()).thenReturn(new BigDecimal(noCu));
+        return r;
+    }
+
+    private KhoanPhaiThu khoan(String moTa, String thanhTien) {
+        KhoanPhaiThu k = new KhoanPhaiThu();
+        k.setMoTa(moTa);
+        k.setThanhTien(new BigDecimal(thanhTien));
+        k.setDaThanhToan(BigDecimal.ZERO);
+        return k;
+    }
+
+    @Test
+    void chiTiet_coNoCu_ba_dong_trongDo_dongCuoiLaNoKyTruoc() {
+        NoticeRow r = row("150000");
+        when(tbRepo.findRowByMaTB("TB1")).thenReturn(Optional.of(r));
+        when(kptRepo.findByThongBaoThu_MaTBOrderByMaKPTAsc("TB1"))
+                .thenReturn(List.of(khoan("Phí dịch vụ", "250000"), khoan("Phí quản lý", "700000")));
+
+        NoticeDetailResponse d = service.getDetail("TB1");
+
+        assertEquals(3, d.cacDong().size());
+        assertEquals("NO_KY_TRUOC", d.cacDong().get(2).loai());
+        assertEquals(0, new BigDecimal("150000").compareTo(d.cacDong().get(2).thanhTien()));
+    }
+
+    @Test
+    void chiTiet_khongNoCu_haiDong() {
+        NoticeRow r = row("0");
+        when(tbRepo.findRowByMaTB("TB1")).thenReturn(Optional.of(r));
+        when(kptRepo.findByThongBaoThu_MaTBOrderByMaKPTAsc("TB1"))
+                .thenReturn(List.of(khoan("Phí dịch vụ", "250000"), khoan("Phí quản lý", "700000")));
+        assertEquals(2, service.getDetail("TB1").cacDong().size());
+    }
+
+    @Test
+    void chiTiet_khongTonTai_404() {
+        when(tbRepo.findRowByMaTB("X")).thenReturn(Optional.empty());
+        assertThrows(NotFoundException.class, () -> service.getDetail("X"));
+    }
+
+    @Test
+    void size_biChanToiDa100_vaToiThieu1() {
+        when(tbRepo.searchNotices(any(), any(), any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+        service.search(null, null, null, -5, 1000);
+        ArgumentCaptor<Pageable> cap = ArgumentCaptor.forClass(Pageable.class);
+        verify(tbRepo).searchNotices(any(), any(), any(), cap.capture());
+        assertEquals(100, cap.getValue().getPageSize());
+        assertEquals(0, cap.getValue().getPageNumber());
+    }
+}

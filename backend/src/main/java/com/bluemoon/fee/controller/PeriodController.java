@@ -1,0 +1,32 @@
+package com.bluemoon.fee.controller;
+
+import com.bluemoon.fee.dto.*;
+import com.bluemoon.fee.service.PeriodService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/fees/periods")
+@RequiredArgsConstructor
+public class PeriodController {
+
+    private final PeriodService periodService;
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public DotThuResponse create(@Valid @RequestBody CreatePeriodRequest request) {
+        return periodService.create(request);
+    }
+
+    @PostMapping("/{maDT}/preview")
+    public GenerateResultResponse preview(@PathVariable String maDT) {
+        return periodService.preview(maDT);
+    }
+
+    @PostMapping("/{maDT}/generate")
+    public GenerateResultResponse generate(@PathVariable String maDT) {
+        return periodService.generate(maDT);
+    }
+}
