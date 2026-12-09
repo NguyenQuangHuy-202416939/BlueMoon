@@ -127,7 +127,6 @@ class PaymentServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void thu600k_trenNo1m1_noCuNhatTruoc_conNo500k() {
         PaymentResponse r = service.collect(thu("600000"));
 
@@ -154,7 +153,9 @@ class PaymentServiceTest {
         assertEquals("BQT002", tt.getValue().getMaNguoiXacNhan());
         assertTrue(tt.getValue().getMaTT().matches("TT\\d{8}_01"));
 
-        ArgumentCaptor<List<ChiTietThanhToan>> ct = ArgumentCaptor.forClass((Class) List.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ChiTietThanhToan>> ct =
+                (ArgumentCaptor<List<ChiTietThanhToan>>) (ArgumentCaptor<?>) ArgumentCaptor.forClass(List.class);
         verify(ctRepo).saveAll(ct.capture());
         BigDecimal tong = ct.getValue().stream().map(ChiTietThanhToan::getSoTienTra)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

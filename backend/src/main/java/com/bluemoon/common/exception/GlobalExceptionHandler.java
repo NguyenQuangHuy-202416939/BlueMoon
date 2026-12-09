@@ -1,6 +1,5 @@
 package com.bluemoon.common.exception;
 
-import com.bluemoon.common.exception.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
