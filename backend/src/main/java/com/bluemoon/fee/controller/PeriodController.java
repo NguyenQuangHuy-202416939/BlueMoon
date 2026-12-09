@@ -7,12 +7,19 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/fees/periods")
 @RequiredArgsConstructor
 public class PeriodController {
 
     private final PeriodService periodService;
+
+    @GetMapping
+    public List<DotThuResponse> list() {
+        return periodService.list();
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

@@ -25,6 +25,21 @@ public interface KhoanPhaiThuRepository extends JpaRepository<KhoanPhaiThu, Long
     """)
     List<NoHoProjection> tongNoTheoHo(@Param("maDTLoaiTru") String maDTLoaiTru);
 
+    // Nợ của các kỳ TRƯỚC kỳ (nam, thang) theo từng hộ — dùng khi chụp NoCuTonDong cho kỳ mới,
+    // tránh cộng nhầm nợ của kỳ tương lai nếu phát hành bù một kỳ cũ hơn.
+    @Query("""
+        SELECT tb.maHGD AS maHGD, SUM(k.thanhTien - k.daThanhToan) AS tongNo
+        FROM KhoanPhaiThu k
+        JOIN k.thongBaoThu tb
+        JOIN tb.dotThu d
+        JOIN k.loaiKhoanThu l
+        WHERE l.loaiThu = 'BAT_BUOC'
+          AND (d.nam < :nam OR (d.nam = :nam AND d.thang < :thang))
+        GROUP BY tb.maHGD
+        HAVING SUM(k.thanhTien - k.daThanhToan) > 0
+    """)
+    List<NoHoProjection> tongNoTheoHoTruocKy(@Param("nam") int nam, @Param("thang") int thang);
+
     // Nợ của một hộ (0 nếu không nợ)
     @Query("""
         SELECT COALESCE(SUM(k.thanhTien - k.daThanhToan), 0)

@@ -55,7 +55,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/payments/**")
                     .hasAnyRole("KE_TOAN", "TRUONG_BQT")
                 .requestMatchers("/api/payments/**")
-                    .hasRole("KE_TOAN")    
+                    .hasRole("KE_TOAN")
+                .requestMatchers(HttpMethod.GET, "/api/statistics/**")
+                    .hasAnyRole("KE_TOAN", "TRUONG_BQT")
+                .requestMatchers("/api/statistics/**")
+                    .hasRole("KE_TOAN")
                 .anyRequest().authenticated())
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((req, res, e) ->
