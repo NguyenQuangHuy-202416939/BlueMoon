@@ -242,8 +242,12 @@ public class CuDanService {
     private BienDongNhanKhau assignToApartmentInternal(String tenDangNhapBQT, NhanKhau nk, String maCanHo,
                                                        String quanHe, boolean laChuHo, LocalDate ngayVao,
                                                        String diaChiTruoc, String noiDung) {
-        if (nhanKhauHoGiaDinhRepository.findFirstByNhanKhau_MaCuDanAndNgayRoiHoIsNull(nk.getMaCuDan()).isPresent()) {
-            throw new BusinessException("Cư dân hiện đang cư trú tại một căn hộ khác. Vui lòng ghi nhận Chuyển đi trước");
+        Optional<NhanKhauHoGiaDinh> dangO = nhanKhauHoGiaDinhRepository
+                .findFirstByNhanKhau_MaCuDanAndNgayRoiHoIsNull(nk.getMaCuDan());
+        if (dangO.isPresent()) {
+            String soCanDangO = dangO.get().getHoGiaDinh().getCanHo().getSoCanHo();
+            throw new BusinessException("Cư dân đang cư trú tại căn " + soCanDangO
+                    + ". Vui lòng ghi nhận Chuyển đi trước");
         }
 
         CanHo canHo = canHoService.findCanHoOrThrow(maCanHo);
