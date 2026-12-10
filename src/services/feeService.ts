@@ -66,6 +66,18 @@ export const feeService = {
     return data;
   },
 
+  async setPeriodLocked(maDT: string, khoa: boolean): Promise<DotThuResponse> {
+    const { data } = await axiosClient.patch<DotThuResponse>(
+      `/api/fees/periods/${encodeURIComponent(maDT)}/lock`,
+      { khoa },
+    );
+    return data;
+  },
+
+  async deletePeriod(maDT: string): Promise<void> {
+    await axiosClient.delete(`/api/fees/periods/${encodeURIComponent(maDT)}`);
+  },
+
   async searchNotices(params?: NoticeSearchParams): Promise<PageResponse<NoticeSummaryResponse>> {
     const query: Record<string, string | number> = {
       page: params?.page ?? 0,

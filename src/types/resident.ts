@@ -123,6 +123,7 @@ export interface TamTruTamVangRequest {
   ngayKetThuc: string;
   diaChiLienQuan: string;
   lyDo: string;
+  maCanHo?: string;
 }
 
 export interface TamTruTamVangResponse {

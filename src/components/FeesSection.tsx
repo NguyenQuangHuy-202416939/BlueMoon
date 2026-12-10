@@ -29,6 +29,7 @@ import {
   PeriodGenerateModal,
   UpdateFeePriceModal,
 } from './modals/FeeModals';
+import { ConfirmModal } from './ui/ConfirmModal';
 import { EmptyState } from './ui/EmptyState';
 import { Skeleton, TableSkeletonRows } from './ui/Skeleton';
 import { useToast } from './ui/ToastProvider';
@@ -37,7 +38,7 @@ interface FeesSectionProps {
   canEdit: boolean;
 }
 
-type ActiveTab = 'notices' | 'types' | 'campaigns';
+type ActiveTab = 'notices' | 'periods' | 'types' | 'campaigns';
 type NoticeStatusFilter = '' | TrangThaiThongBao;
 
 export function FeesSection({ canEdit }: FeesSectionProps) {
@@ -67,6 +68,15 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
     open: false,
   });
   const [detailMaTB, setDetailMaTB] = useState<string | null>(null);
+  const [deletePeriodTarget, setDeletePeriodTarget] = useState<{ maDT: string; label: string } | null>(
+    null,
+  );
+  const [deletingPeriod, setDeletingPeriod] = useState(false);
+  const [lockPeriodTarget, setLockPeriodTarget] = useState<{
+    period: DotThuResponse;
+    nextLocked: boolean;
+  } | null>(null);
+  const [lockingPeriod, setLockingPeriod] = useState(false);
 
   const loadBaseData = useCallback(async () => {
     setLoadingBase(true);
@@ -79,16 +89,7 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
       ]);
       setFeeTypes(typesList);
       setCampaigns(campaignsList);
-      if (periodsList.length > 0) {
-        setCreatedPeriods((prev) => {
-          const map = new Map<string, DotThuResponse>();
-          for (const p of periodsList) map.set(p.maDT, p);
-          for (const p of prev) {
-            if (!map.has(p.maDT)) map.set(p.maDT, p);
-          }
-          return Array.from(map.values());
-        });
-      }
+      setCreatedPeriods(periodsList);
     } catch (err) {
       const msg = getErrorMessage(err);
       setError(msg);
@@ -165,6 +166,52 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
     );
     return knownPeriods.filter((p) => !lockedIds.has(p.maDT));
   }, [createdPeriods, knownPeriods]);
+
+  const selectedNoticePeriod = useMemo(
+    () => createdPeriods.find((p) => p.maDT === noticeMaDT) ?? null,
+    [createdPeriods, noticeMaDT],
+  );
+
+  async function handleConfirmDeletePeriod() {
+    if (!deletePeriodTarget || deletingPeriod) return;
+    setDeletingPeriod(true);
+    try {
+      const targetMaDT = deletePeriodTarget.maDT;
+      await feeService.deletePeriod(targetMaDT);
+      toast.success(`Đã xóa kỳ thu ${deletePeriodTarget.label}`);
+      setDeletePeriodTarget(null);
+      setDiscoveredPeriods((prev) => prev.filter((p) => p.maDT !== targetMaDT));
+      if (noticeMaDT === targetMaDT) {
+        setNoticeMaDT('');
+        setPageIndex(0);
+      }
+      await Promise.all([loadBaseData(), loadNotices()]);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setDeletingPeriod(false);
+    }
+  }
+
+  async function handleConfirmLockPeriod() {
+    if (!lockPeriodTarget || lockingPeriod) return;
+    setLockingPeriod(true);
+    try {
+      const { period, nextLocked } = lockPeriodTarget;
+      const updated = await feeService.setPeriodLocked(period.maDT, nextLocked);
+      setCreatedPeriods((prev) => prev.map((p) => (p.maDT === updated.maDT ? updated : p)));
+      toast.success(
+        nextLocked
+          ? `Đã khóa kỳ thu ${period.kyThu} (${period.maDT})`
+          : `Đã mở khóa kỳ thu ${period.kyThu} (${period.maDT})`,
+      );
+      setLockPeriodTarget(null);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setLockingPeriod(false);
+    }
+  }
 
   const activeTypesCount = feeTypes.filter((t) => t.trangThai === 'HOAT_DONG').length;
   const openCampaignsCount = campaigns.filter((c) => c.trangThai !== 'DA_KHOA').length;
@@ -351,6 +398,7 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
         {(
           [
             { id: 'notices', label: `Thông báo thu (${totalNotices})` },
+            { id: 'periods', label: `Kỳ thu tháng (${createdPeriods.length})` },
             { id: 'types', label: `Loại khoản thu (${feeTypes.length})` },
             { id: 'campaigns', label: `Đợt đóng góp (${campaigns.length})` },
           ] as const
@@ -402,6 +450,58 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
                   </option>
                 ))}
               </select>
+
+              {canEdit && noticeMaDT && selectedNoticePeriod && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLockPeriodTarget({
+                        period: selectedNoticePeriod,
+                        nextLocked: selectedNoticePeriod.trangThai !== 'DA_KHOA',
+                      })
+                    }
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${
+                      selectedNoticePeriod.trangThai === 'DA_KHOA'
+                        ? 'border-[#B3DEC9] bg-[#E6F4EE] text-[#0B5A48] hover:bg-[#0B5A48] hover:text-white'
+                        : 'border-[#F2D69E] bg-[#FDF4E3] text-[#8F6820] hover:bg-[#C9A25B] hover:text-[#092E2F]'
+                    }`}
+                  >
+                    {selectedNoticePeriod.trangThai === 'DA_KHOA' ? 'Mở khóa kỳ' : 'Khóa kỳ này'}
+                  </button>
+
+                  {(() => {
+                    const isLocked = selectedNoticePeriod.trangThai === 'DA_KHOA';
+                    const hasPayments = Boolean(selectedNoticePeriod.coThanhToan);
+                    const canDelete = !isLocked && !hasPayments;
+                    const reason = isLocked
+                      ? 'Kỳ thu đang bị khóa — cần mở khóa trước khi xóa'
+                      : hasPayments
+                        ? 'Kỳ thu đã phát sinh giao dịch thanh toán, không thể xóa'
+                        : undefined;
+                    return (
+                      <button
+                        type="button"
+                        disabled={!canDelete}
+                        title={reason}
+                        onClick={() =>
+                          setDeletePeriodTarget({
+                            maDT: selectedNoticePeriod.maDT,
+                            label: `${selectedNoticePeriod.kyThu} (${selectedNoticePeriod.maDT})`,
+                          })
+                        }
+                        className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                          canDelete
+                            ? 'border-[#F1C4CC] bg-[#FBECEF] hover:bg-[#BE314F] text-[#BE314F] hover:text-white cursor-pointer'
+                            : 'border-[#E2DACB] bg-[#F2EDE4] text-[#A8A29E] cursor-not-allowed'
+                        }`}
+                      >
+                        Xóa kỳ này
+                      </button>
+                    );
+                  })()}
+                </>
+              )}
             </div>
 
             <div className="inline-flex flex-wrap items-center gap-1 rounded-full bg-[#E6DFD3] border border-[#D8CFC0] p-1 self-start xl:self-auto">
@@ -542,6 +642,160 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
               </div>
             </div>
           )}
+        </section>
+      )}
+
+      {/* Tab 1b: Monthly Billing Periods */}
+      {activeTab === 'periods' && (
+        <section className="rounded-2xl overflow-hidden border border-[#D8CFC0] bg-[#FCFBF8]">
+          <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-5 py-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#092E2F]">Danh sách Kỳ thu phí hàng tháng</h3>
+              <p className="text-xs text-[#57534E]">
+                Quản lý khóa/mở khóa kỳ thu, phát hành thông báo hoặc xóa các kỳ chưa khóa và chưa phát sinh thanh toán.
+              </p>
+            </div>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setCreatePeriodOpen(true)}
+                className="rounded-xl bg-[#0B3B3C] hover:bg-[#124E4F] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer transition-colors"
+              >
+                + Lập kỳ thu tháng
+              </button>
+            )}
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full divide-y divide-[#E2DACB] text-sm">
+              <thead className="bg-[#113C3D] text-left text-[11px] font-semibold uppercase tracking-wider text-[#F3EFE6]">
+                <tr>
+                  <th className="px-4 py-3.5">Mã / Tên kỳ thu</th>
+                  <th className="px-3 py-3.5">Kỳ tháng</th>
+                  <th className="px-3 py-3.5">Thời gian thu</th>
+                  <th className="px-3 py-3.5">Trạng thái</th>
+                  <th className="px-4 py-3.5 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5DEC9]">
+                {loadingBase ? (
+                  <TableSkeletonRows rows={4} cols={5} />
+                ) : createdPeriods.length === 0 ? (
+                  <tr className="bg-[#FCFBF8]">
+                    <td colSpan={5} className="px-6 py-8">
+                      <EmptyState
+                        title="Chưa có kỳ thu phí hàng tháng"
+                        description="Nhấn + Lập kỳ thu tháng để tạo đợt thu phí mới cho tòa nhà."
+                      />
+                    </td>
+                  </tr>
+                ) : (
+                  createdPeriods.map((p) => {
+                    const isLocked = p.trangThai === 'DA_KHOA';
+                    const hasPayments = Boolean(p.coThanhToan);
+                    const canDelete = !isLocked && !hasPayments;
+                    const deleteDisabledReason = isLocked
+                      ? 'Kỳ thu đang bị khóa — cần mở khóa trước khi xóa'
+                      : hasPayments
+                        ? 'Kỳ thu đã phát sinh giao dịch thanh toán, không thể xóa'
+                        : undefined;
+                    return (
+                      <tr
+                        key={p.maDT}
+                        className="odd:bg-[#FCFBF8] even:bg-[#F4EFE6] hover:bg-[#EAE2D3] transition-colors"
+                      >
+                        <td className="px-4 py-3.5">
+                          <div className="font-semibold text-[#1C1917]">{p.tenDotThu}</div>
+                          <div className="font-mono text-xs text-[#78716C]">{p.maDT}</div>
+                        </td>
+                        <td className="px-3 py-3.5 font-mono text-xs font-semibold text-[#0B3B3C] whitespace-nowrap">
+                          {p.kyThu}
+                        </td>
+                        <td className="px-3 py-3.5 font-mono text-xs text-[#44403C] whitespace-nowrap">
+                          {formatDate(p.ngayBatDau)} → {formatDate(p.hanNop)}
+                        </td>
+                        <td className="px-3 py-3.5 whitespace-nowrap">
+                          <div className="flex flex-col items-start gap-1">
+                            <span
+                              className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                                TRANG_THAI_DOT_THU_BADGES[p.trangThai]
+                              }`}
+                            >
+                              {TRANG_THAI_DOT_THU_LABELS[p.trangThai]}
+                            </span>
+                            {hasPayments && (
+                              <span className="inline-flex rounded-full border border-[#C5D3EB] bg-[#EBF0F8] px-2 py-0.5 text-[10px] font-medium text-[#1E3A6D]">
+                                Đã có thu tiền
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNoticeMaDT(p.maDT);
+                                setPageIndex(0);
+                                setActiveTab('notices');
+                              }}
+                              className="rounded-lg border border-[#D8CFC0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B3B3C] hover:bg-[#F2EDE4] cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              Xem TB
+                            </button>
+                            {canEdit && (
+                              <>
+                                {!isLocked && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setGenerateModal({ open: true, maDT: p.maDT })}
+                                    className="rounded-lg border border-[#C8DAD4] bg-[#EDF2F0] px-2.5 py-1.5 text-xs font-medium text-[#0B3B3C] hover:bg-[#0B3B3C] hover:text-white cursor-pointer transition-colors whitespace-nowrap"
+                                  >
+                                    Phát hành
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLockPeriodTarget({ period: p, nextLocked: !isLocked })
+                                  }
+                                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                                    isLocked
+                                      ? 'border-[#B3DEC9] bg-[#E6F4EE] text-[#0B5A48] hover:bg-[#0B5A48] hover:text-white'
+                                      : 'border-[#F2D69E] bg-[#FDF4E3] text-[#8F6820] hover:bg-[#C9A25B] hover:text-[#092E2F]'
+                                  }`}
+                                >
+                                  {isLocked ? 'Mở khóa' : 'Khóa kỳ'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!canDelete}
+                                  title={deleteDisabledReason}
+                                  onClick={() =>
+                                    setDeletePeriodTarget({
+                                      maDT: p.maDT,
+                                      label: `${p.kyThu} (${p.maDT})`,
+                                    })
+                                  }
+                                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                                    canDelete
+                                      ? 'border-[#F1C4CC] bg-[#FBECEF] text-[#BE314F] hover:bg-[#BE314F] hover:text-white cursor-pointer'
+                                      : 'border-[#E2DACB] bg-[#F2EDE4] text-[#A8A29E] cursor-not-allowed'
+                                  }`}
+                                >
+                                  Xóa kỳ
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 
@@ -776,6 +1030,40 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
       )}
 
       {detailMaTB && <NoticeDetailModal maTB={detailMaTB} onClose={() => setDetailMaTB(null)} />}
+
+      <ConfirmModal
+        open={deletePeriodTarget !== null}
+        variant="danger"
+        title={`Xóa kỳ thu ${deletePeriodTarget?.label ?? ''}?`}
+        description="Kỳ thu cùng toàn bộ thông báo và dòng phí chưa thanh toán thuộc kỳ này sẽ bị xóa vĩnh viễn. Hệ thống sẽ chặn nếu kỳ thu đã khóa hoặc đã phát sinh giao dịch thanh toán."
+        confirmLabel="Xóa kỳ thu"
+        loading={deletingPeriod}
+        onCancel={() => {
+          if (!deletingPeriod) setDeletePeriodTarget(null);
+        }}
+        onConfirm={() => void handleConfirmDeletePeriod()}
+      />
+
+      <ConfirmModal
+        open={lockPeriodTarget !== null}
+        variant={lockPeriodTarget?.nextLocked ? 'warning' : 'primary'}
+        title={
+          lockPeriodTarget?.nextLocked
+            ? `Khóa kỳ thu ${lockPeriodTarget.period.kyThu} (${lockPeriodTarget.period.maDT})?`
+            : `Mở khóa kỳ thu ${lockPeriodTarget?.period.kyThu ?? ''} (${lockPeriodTarget?.period.maDT ?? ''})?`
+        }
+        description={
+          lockPeriodTarget?.nextLocked
+            ? 'Sau khi khóa, kế toán sẽ không thể phát hành thêm thông báo mới hoặc xóa kỳ thu này cho đến khi mở khóa lại.'
+            : 'Sau khi mở khóa, kỳ thu sẽ chuyển về trạng thái mở để tiếp tục phát hành thông báo hoặc xóa kỳ (nếu chưa có phát sinh thanh toán).'
+        }
+        confirmLabel={lockPeriodTarget?.nextLocked ? 'Khóa kỳ thu' : 'Mở khóa kỳ thu'}
+        loading={lockingPeriod}
+        onCancel={() => {
+          if (!lockingPeriod) setLockPeriodTarget(null);
+        }}
+        onConfirm={() => void handleConfirmLockPeriod()}
+      />
     </div>
   );
 }

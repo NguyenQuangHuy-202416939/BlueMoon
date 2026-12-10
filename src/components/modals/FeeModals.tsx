@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { feeService } from '../../services';
+import { feeService, paymentService } from '../../services';
 import type {
   DotThuResponse,
   GenerateResultResponse,
@@ -7,11 +7,12 @@ import type {
   NoticeDetailResponse,
 } from '../../types/fee';
 import {
+  HINH_THUC_TT_LABELS,
   TRANG_THAI_THONG_BAO_BADGES,
   TRANG_THAI_THONG_BAO_LABELS,
 } from '../../constants/labels';
-import { getErrorMessage } from '../../utils/error';
-import { formatDate, formatVnd } from '../../utils/format';
+import { getBlobErrorMessage, getErrorMessage } from '../../utils/error';
+import { formatDate, formatDateTime, formatVnd } from '../../utils/format';
 import { useToast } from '../ui/ToastProvider';
 
 function todayIso(): string {
@@ -817,6 +818,19 @@ export function NoticeDetailModal({
   const [detail, setDetail] = useState<NoticeDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [openingPdfMaTT, setOpeningPdfMaTT] = useState<string | null>(null);
+
+  async function handleOpenReceiptPdf(maTT: string) {
+    if (openingPdfMaTT) return;
+    setOpeningPdfMaTT(maTT);
+    try {
+      await paymentService.openReceiptPdf(maTT);
+    } catch (err) {
+      toast.error(await getBlobErrorMessage(err, `Không thể mở phiếu thu PDF (${maTT})`));
+    } finally {
+      setOpeningPdfMaTT(null);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -844,6 +858,16 @@ export function NoticeDetailModal({
   const daNopKyNay = detail?.daNopKyNay ?? 0;
   const conNoKyNay = detail?.conNoKyNay ?? (tb ? Math.max(0, tb.tienPhatSinhKyNay - daNopKyNay) : 0);
   const tongNoHienTaiHo = detail?.tongNoHienTaiHo;
+  const daTraNoCuSauLap = detail?.daTraNoCuSauLap ?? 0;
+  const noCuConLaiHienTai = detail?.noCuConLaiHienTai;
+  const lichSuThu = detail?.lichSuThu ?? [];
+  const priorPaymentsAfterCount = lichSuThu.filter((p) => p.phamVi === 'NO_KY_TRUOC').length;
+  const hasPriorDebtChange =
+    tb !== undefined &&
+    tb.noCuTonDong > 0 &&
+    (daTraNoCuSauLap > 0 ||
+      (noCuConLaiHienTai !== undefined &&
+        Math.round(noCuConLaiHienTai) !== Math.round(tb.noCuTonDong)));
   const snapshotMismatch =
     tb !== undefined &&
     tongNoHienTaiHo !== undefined &&
@@ -860,7 +884,7 @@ export function NoticeDetailModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="animate-modal-in w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-[#FCFBF8] shadow-xl border border-[#D8CFC0] overflow-hidden"
+        className="animate-modal-in w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl bg-[#FCFBF8] shadow-xl border border-[#D8CFC0] overflow-hidden"
       >
         <div className="px-6 py-4 border-b border-[#D8CFC0] flex items-center justify-between bg-[#F2EDE4] shrink-0">
           <div>
@@ -950,18 +974,51 @@ export function NoticeDetailModal({
                 </div>
               </div>
 
-              {snapshotMismatch && (
-                <div className="rounded-xl border border-[#F2D69E] bg-[#FDF4E3] px-4 py-2.5 text-xs text-[#8F6820]">
-                  <strong>Lưu ý đối chiếu nợ cũ:</strong> Mục <em>Nợ kỳ trước</em> (
-                  <span className="font-mono font-semibold">{formatVnd(tb.noCuTonDong)}</span>) là
-                  ảnh chụp tại ngày lập thông báo{' '}
-                  <span className="font-mono font-semibold">{formatDate(tb.ngayLap)}</span>. Sau
-                  thời điểm đó hộ đã phát sinh thanh toán trừ vào kỳ trước hoặc thêm kỳ mới, nên{' '}
-                  <strong>tổng nợ thực tế hiện tại</strong> của hộ là{' '}
-                  <span className="font-mono font-bold">
-                    {formatVnd(tongNoHienTaiHo ?? 0)}
-                  </span>{' '}
-                  (đây là số tiền được chuyển sang làm nợ cũ khi lập kỳ tiếp theo).
+              {(hasPriorDebtChange || snapshotMismatch) && (
+                <div className="rounded-xl border border-[#F2D69E] bg-[#FDF4E3] px-4 py-3 text-xs text-[#8F6820] space-y-2.5">
+                  <div>
+                    <strong>Đối chiếu nợ kỳ trước:</strong> Mục <em>Nợ cũ lúc lập</em> (
+                    <span className="font-mono font-semibold">{formatVnd(tb.noCuTonDong)}</span>) là
+                    số dư chốt tại ngày lập thông báo{' '}
+                    <span className="font-mono font-semibold">{formatDate(tb.ngayLap)}</span>.
+                  </div>
+
+                  {hasPriorDebtChange && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                      <div className="rounded-lg bg-white/80 border border-[#F2D69E]/80 px-3 py-2">
+                        <div className="text-[10px] uppercase tracking-wider text-[#8F6820]">
+                          Nợ cũ lúc lập ({formatDate(tb.ngayLap)})
+                        </div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-[#092E2F]">
+                          {formatVnd(tb.noCuTonDong)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-white/80 border border-[#B3DEC9] px-3 py-2">
+                        <div className="text-[10px] uppercase tracking-wider text-[#0B5A48]">
+                          Trả thêm nợ cũ sau lập ({priorPaymentsAfterCount} lần)
+                        </div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-[#0B5A48]">
+                          − {formatVnd(daTraNoCuSauLap)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-white/80 border border-[#F1C4CC] px-3 py-2">
+                        <div className="text-[10px] uppercase tracking-wider text-[#BE314F]">
+                          Nợ kỳ trước còn hiện tại
+                        </div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-[#BE314F]">
+                          {formatVnd(noCuConLaiHienTai ?? Math.max(0, tb.noCuTonDong - daTraNoCuSauLap))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="text-[11px] text-[#785517]">
+                    Tổng nợ thực tế hiện tại của hộ ={' '}
+                    <span className="font-mono font-bold text-[#092E2F]">
+                      {formatVnd(tongNoHienTaiHo ?? 0)}
+                    </span>{' '}
+                    (không cộng trùng khoản đã nộp sau ngày lập).
+                  </div>
                 </div>
               )}
 
@@ -1005,6 +1062,95 @@ export function NoticeDetailModal({
                     ))}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Lịch sử các lần thu / gạch nợ liên quan */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#092E2F]">
+                    Lịch sử các lần thu / gạch nợ ({lichSuThu.length} đợt)
+                  </h4>
+                  {lichSuThu.length > 0 && (
+                    <span className="text-[11px] text-[#57534E]">
+                      Hiển thị theo thứ tự thời gian nộp tiền (gồm cả lần trả nợ kỳ trước sau ngày lập)
+                    </span>
+                  )}
+                </div>
+
+                {lichSuThu.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#D8CFC0] bg-[#F2EDE4]/40 px-4 py-4 text-center text-xs text-[#78716C]">
+                    Chưa có giao dịch thu tiền nào cho thông báo này.
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-[#D8CFC0] overflow-x-auto">
+                    <table className="w-full divide-y divide-[#E2DACB] text-xs">
+                      <thead className="bg-[#F2EDE4] text-left text-[11px] font-semibold uppercase tracking-wider text-[#44403C]">
+                        <tr>
+                          <th className="px-3.5 py-2.5">Lần thu / Mã phiếu</th>
+                          <th className="px-3 py-2.5">Ngày nộp</th>
+                          <th className="px-3 py-2.5">Áp dụng cho</th>
+                          <th className="px-3 py-2.5">Hình thức &amp; Ghi chú</th>
+                          <th className="px-3 py-2.5 text-right">Số tiền gạch</th>
+                          <th className="px-3.5 py-2.5 text-right">Phiếu</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E5DEC9]">
+                        {lichSuThu.map((pay, idx) => {
+                          const isPrior = pay.phamVi === 'NO_KY_TRUOC';
+                          const methodLabel =
+                            (HINH_THUC_TT_LABELS as Record<string, string>)[pay.hinhThucTT] ??
+                            pay.hinhThucTT;
+                          return (
+                            <tr
+                              key={`${pay.maTT}-${pay.phamVi}-${pay.kyThuDuocTru}-${idx}`}
+                              className={isPrior ? 'bg-[#FDF4E3]/45' : 'odd:bg-[#FCFBF8] even:bg-[#F4EFE6]'}
+                            >
+                              <td className="px-3.5 py-2.5 whitespace-nowrap">
+                                <div className="font-semibold text-[#092E2F]">Đợt {idx + 1}</div>
+                                <div className="font-mono text-[11px] text-[#78716C]">{pay.maTT}</div>
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-[11px] text-[#44403C] whitespace-nowrap">
+                                {formatDateTime(pay.ngayNop)}
+                              </td>
+                              <td className="px-3 py-2.5 whitespace-nowrap">
+                                <span
+                                  className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                    isPrior
+                                      ? 'border-[#F2D69E] bg-[#FDF4E3] text-[#8F6820]'
+                                      : 'border-[#B3DEC9] bg-[#E6F4EE] text-[#0B5A48]'
+                                  }`}
+                                >
+                                  {isPrior
+                                    ? `Trừ nợ kỳ ${pay.kyThuDuocTru} (sau lập)`
+                                    : `Trừ kỳ ${pay.kyThuDuocTru}`}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 text-[#44403C]">
+                                <div className="font-medium text-[#1C1917]">{methodLabel}</div>
+                                {pay.ghiChu && (
+                                  <div className="text-[11px] text-[#78716C]">{pay.ghiChu}</div>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-mono font-bold text-[#0B5A48] whitespace-nowrap">
+                                {formatVnd(pay.soTienGach)}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  disabled={openingPdfMaTT !== null}
+                                  onClick={() => void handleOpenReceiptPdf(pay.maTT)}
+                                  className="rounded-lg border border-[#C9A25B] bg-[#FDF4E3] hover:bg-[#C9A25B] px-2 py-1 text-[11px] font-semibold text-[#092E2F] disabled:opacity-50 cursor-pointer transition-colors"
+                                >
+                                  {openingPdfMaTT === pay.maTT ? '...' : 'PDF'}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </>
           ) : null}

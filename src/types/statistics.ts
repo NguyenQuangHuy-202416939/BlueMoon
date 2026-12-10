@@ -110,10 +110,14 @@ export interface DashboardQueryParams {
 export interface DebtorSearchParams {
   maDT?: string;
   keyword?: string;
+  tuNgay?: string;
+  denNgay?: string;
 }
 
 export interface CampaignDonationParams {
   maDT?: string;
   maLKT?: string;
   keyword?: string;
+  tuNgay?: string;
+  denNgay?: string;
 }
