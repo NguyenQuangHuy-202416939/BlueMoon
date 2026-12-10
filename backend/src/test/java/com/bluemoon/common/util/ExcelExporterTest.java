@@ -54,4 +54,21 @@ class ExcelExporterTest {
         byte[] bytes = ExcelExporter.export(tenXau, List.of("A"), List.of());
         assertNotNull(readFirstSheet(bytes));
     }
+
+    @Test
+    void soNguyenKhongCoDauChamThapPhanTrongDinhDangExcel() throws IOException {
+        byte[] bytes = ExcelExporter.export(
+                "Hộ còn nợ",
+                List.of("STT", "Số khoản chưa nộp đủ", "Tổng nợ", "Diện tích"),
+                List.<List<Object>>of(
+                        Arrays.asList(1, 3, new BigDecimal("1860000.00"), new BigDecimal("65.50"))
+                )
+        );
+
+        Sheet sheet = readFirstSheet(bytes);
+        assertEquals("#,##0", sheet.getRow(1).getCell(0).getCellStyle().getDataFormatString());
+        assertEquals("#,##0", sheet.getRow(1).getCell(1).getCellStyle().getDataFormatString());
+        assertEquals("#,##0", sheet.getRow(1).getCell(2).getCellStyle().getDataFormatString());
+        assertEquals("#,##0.##", sheet.getRow(1).getCell(3).getCellStyle().getDataFormatString());
+    }
 }

@@ -8,5 +8,8 @@ public record NoticeDetailResponse(
         List<NoticeLineResponse> cacDong,
         BigDecimal daNopKyNay,
         BigDecimal conNoKyNay,
-        BigDecimal tongNoHienTaiHo
+        BigDecimal tongNoHienTaiHo,
+        BigDecimal daTraNoCuSauLap,
+        BigDecimal noCuConLaiHienTai,
+        List<NoticePaymentItemResponse> lichSuThu
 ) {}

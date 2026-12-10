@@ -68,6 +68,24 @@ public interface StatisticsQueryRepository extends Repository<KhoanPhaiThu, Long
         String getGhiChu();
     }
 
+    interface ReceivableLineRow {
+        Long getMaKPT();
+        String getMaHGD();
+        String getMaDT();
+        String getKyThu();
+        Integer getNam();
+        Integer getThang();
+        LocalDate getHanNop();
+        String getMaLKT();
+        BigDecimal getThanhTien();
+        BigDecimal getDaThanhToan();
+    }
+
+    interface PaidByKptRow {
+        Long getMaKPT();
+        BigDecimal getTongDaTra();
+    }
+
     @Query("""
         SELECT l.maLKT AS maLKT,
                COALESCE(SUM(k.thanhTien), 0) AS tongPhaiThu,
@@ -193,4 +211,72 @@ public interface StatisticsQueryRepository extends Repository<KhoanPhaiThu, Long
         ORDER BY tt.ngayNop DESC, g.maDG DESC
     """)
     List<CampaignDonationRow> findDonations(@Param("maDT") String maDT);
+
+    @Query("""
+        SELECT g.maDG AS maDG,
+               g.maDT AS maDT,
+               g.maHGD AS maHGD,
+               g.soTien AS soTien,
+               g.maTT AS maTT,
+               tt.ngayNop AS ngayNop,
+               tt.hinhThucTT AS hinhThucTT,
+               tt.ghiChu AS ghiChu
+        FROM DongGop g, ThanhToan tt
+        WHERE g.maTT = tt.maTT
+          AND tt.trangThai = 'HIEU_LUC'
+          AND (:maDT IS NULL OR g.maDT = :maDT)
+          AND tt.ngayNop >= :tuLuc
+          AND tt.ngayNop < :denLuc
+        ORDER BY tt.ngayNop DESC, g.maDG DESC
+    """)
+    List<CampaignDonationRow> findDonationsInRange(@Param("maDT") String maDT,
+                                                   @Param("tuLuc") LocalDateTime tuLuc,
+                                                   @Param("denLuc") LocalDateTime denLuc);
+
+    @Query("""
+        SELECT k.maKPT AS maKPT,
+               tb.maHGD AS maHGD,
+               d.maDT AS maDT,
+               d.kyThu AS kyThu,
+               d.nam AS nam,
+               d.thang AS thang,
+               tb.hanNop AS hanNop,
+               l.maLKT AS maLKT,
+               k.thanhTien AS thanhTien,
+               k.daThanhToan AS daThanhToan
+        FROM KhoanPhaiThu k
+        JOIN k.thongBaoThu tb
+        JOIN tb.dotThu d
+        JOIN k.loaiKhoanThu l
+        WHERE l.loaiThu = 'BAT_BUOC'
+          AND (:maDT IS NULL OR d.maDT = :maDT)
+          AND (:tuNgay IS NULL OR d.hanNop >= :tuNgay)
+          AND (:denNgay IS NULL OR d.ngayBatDau <= :denNgay)
+        ORDER BY d.nam ASC, d.thang ASC, d.maDT ASC, k.maKPT ASC
+    """)
+    List<ReceivableLineRow> findReceivableLinesInPeriodRange(@Param("tuNgay") LocalDate tuNgay,
+                                                             @Param("denNgay") LocalDate denNgay,
+                                                             @Param("maDT") String maDT);
+
+    @Query("""
+        SELECT ct.id.maKPT AS maKPT,
+               COALESCE(SUM(ct.soTienTra), 0) AS tongDaTra
+        FROM ChiTietThanhToan ct, ThanhToan tt, KhoanPhaiThu k
+        JOIN k.thongBaoThu tb
+        JOIN tb.dotThu d
+        JOIN k.loaiKhoanThu l
+        WHERE ct.id.maTT = tt.maTT
+          AND ct.id.maKPT = k.maKPT
+          AND l.loaiThu = 'BAT_BUOC'
+          AND tt.trangThai = 'HIEU_LUC'
+          AND tt.ngayNop < :denLuc
+          AND (:maDT IS NULL OR d.maDT = :maDT)
+          AND (:tuNgay IS NULL OR d.hanNop >= :tuNgay)
+          AND (:denNgay IS NULL OR d.ngayBatDau <= :denNgay)
+        GROUP BY ct.id.maKPT
+    """)
+    List<PaidByKptRow> sumPaidByKptBefore(@Param("tuNgay") LocalDate tuNgay,
+                                          @Param("denNgay") LocalDate denNgay,
+                                          @Param("maDT") String maDT,
+                                          @Param("denLuc") LocalDateTime denLuc);
 }

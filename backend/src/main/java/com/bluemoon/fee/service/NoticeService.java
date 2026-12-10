@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -65,7 +66,52 @@ public class NoticeService {
         if (tongNoHienTai == null) {
             tongNoHienTai = BigDecimal.ZERO;
         }
-        return new NoticeDetailResponse(NoticeSummaryResponse.from(row), lines, daNopKyNay, conNoKyNay, tongNoHienTai);
+
+        List<NoticePaymentItemResponse> lichSuThu = new ArrayList<>();
+        List<KhoanPhaiThuRepository.NoticePaymentRow> kyNayPayments = khoanPhaiThuRepository.findPaymentsByMaTB(maTB);
+        if (kyNayPayments != null) {
+            for (var p : kyNayPayments) {
+                BigDecimal amount = p.getSoTienGach() != null ? p.getSoTienGach() : BigDecimal.ZERO;
+                if (amount.signum() > 0) {
+                    lichSuThu.add(new NoticePaymentItemResponse(
+                            p.getMaTT(), p.getNgayNop(), p.getHinhThucTT(), amount,
+                            p.getKyThu(), "KY_NAY", p.getGhiChu()));
+                }
+            }
+        }
+
+        BigDecimal daTraNoCuSauLap = BigDecimal.ZERO;
+        BigDecimal noCuConLaiHienTai = BigDecimal.ZERO;
+        if (row.getMaHGD() != null && row.getNam() != null && row.getThang() != null) {
+            BigDecimal priorRemain = khoanPhaiThuRepository.tongNoTruocKyCuaHo(
+                    row.getMaHGD(), row.getNam(), row.getThang());
+            noCuConLaiHienTai = priorRemain != null ? priorRemain : BigDecimal.ZERO;
+
+            if (row.getNgayLap() != null) {
+                List<KhoanPhaiThuRepository.NoticePaymentRow> priorAfter =
+                        khoanPhaiThuRepository.findPriorDebtPaymentsAfter(
+                                row.getMaHGD(), row.getNam(), row.getThang(), row.getNgayLap().atStartOfDay());
+                if (priorAfter != null) {
+                    for (var p : priorAfter) {
+                        BigDecimal amount = p.getSoTienGach() != null ? p.getSoTienGach() : BigDecimal.ZERO;
+                        if (amount.signum() > 0) {
+                            daTraNoCuSauLap = daTraNoCuSauLap.add(amount);
+                            lichSuThu.add(new NoticePaymentItemResponse(
+                                    p.getMaTT(), p.getNgayNop(), p.getHinhThucTT(), amount,
+                                    p.getKyThu(), "NO_KY_TRUOC", p.getGhiChu()));
+                        }
+                    }
+                }
+            }
+        }
+
+        lichSuThu.sort(Comparator
+                .comparing(NoticePaymentItemResponse::ngayNop, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(NoticePaymentItemResponse::maTT, Comparator.nullsLast(Comparator.naturalOrder())));
+
+        return new NoticeDetailResponse(
+                NoticeSummaryResponse.from(row), lines, daNopKyNay, conNoKyNay,
+                tongNoHienTai, daTraNoCuSauLap, noCuConLaiHienTai, lichSuThu);
     }
 
     private static String donViTheoCachTinh(String cachTinh) {

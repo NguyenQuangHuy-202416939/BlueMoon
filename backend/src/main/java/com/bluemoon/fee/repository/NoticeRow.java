@@ -7,6 +7,8 @@ public interface NoticeRow {
     String getMaTB();
     String getMaDT();
     String getKyThu();
+    Integer getNam();
+    Integer getThang();
     String getMaHGD();
     String getTenHo();
     String getMaCanHo();

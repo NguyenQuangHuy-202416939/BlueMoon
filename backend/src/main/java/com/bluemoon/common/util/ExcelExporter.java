@@ -51,8 +51,11 @@ public final class ExcelExporter {
             bold.setBold(true);
             headerStyle.setFont(bold);
 
-            CellStyle numberStyle = workbook.createCellStyle();
-            numberStyle.setDataFormat(workbook.createDataFormat().getFormat("#,##0.##"));
+            CellStyle integerStyle = workbook.createCellStyle();
+            integerStyle.setDataFormat(workbook.createDataFormat().getFormat("#,##0"));
+
+            CellStyle decimalStyle = workbook.createCellStyle();
+            decimalStyle.setDataFormat(workbook.createDataFormat().getFormat("#,##0.##"));
 
             int[] maxLen = new int[headers.size()];
 
@@ -75,10 +78,17 @@ public final class ExcelExporter {
                     Cell cell = row.createCell(c);
                     if (value instanceof BigDecimal bd) {
                         cell.setCellValue(bd.doubleValue());
-                        cell.setCellStyle(numberStyle);
+                        boolean isWhole = bd.stripTrailingZeros().scale() <= 0;
+                        cell.setCellStyle(isWhole ? integerStyle : decimalStyle);
+                    } else if (value instanceof Byte || value instanceof Short
+                            || value instanceof Integer || value instanceof Long) {
+                        cell.setCellValue(((Number) value).longValue());
+                        cell.setCellStyle(integerStyle);
                     } else if (value instanceof Number n) {
-                        cell.setCellValue(n.doubleValue());
-                        cell.setCellStyle(numberStyle);
+                        double d = n.doubleValue();
+                        cell.setCellValue(d);
+                        boolean isWhole = Double.isFinite(d) && Math.floor(d) == d;
+                        cell.setCellStyle(isWhole ? integerStyle : decimalStyle);
                     } else {
                         String text = toText(value);
                         cell.setCellValue(text);

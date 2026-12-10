@@ -4,6 +4,7 @@ import com.bluemoon.fee.entity.ThongBaoThu;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -15,7 +16,7 @@ public interface ThongBaoThuRepository extends JpaRepository<ThongBaoThu, String
     Set<String> findMaHGDByDotThu(@Param("maDT") String maDT);
 
     @Query(value = """
-    SELECT t.maTB AS maTB, d.maDT AS maDT, d.kyThu AS kyThu, t.maHGD AS maHGD,
+    SELECT t.maTB AS maTB, d.maDT AS maDT, d.kyThu AS kyThu, d.nam AS nam, d.thang AS thang, t.maHGD AS maHGD,
            h.tenHo AS tenHo, c.maCanHo AS maCanHo, c.soCanHo AS soCanHo,
            t.ngayLap AS ngayLap, t.hanNop AS hanNop,
            t.tienPhatSinhKyNay AS tienPhatSinhKyNay, t.noCuTonDong AS noCuTonDong,
@@ -51,7 +52,7 @@ public interface ThongBaoThuRepository extends JpaRepository<ThongBaoThu, String
                                 Pageable pageable);
 
     @Query("""
-        SELECT t.maTB AS maTB, d.maDT AS maDT, d.kyThu AS kyThu, t.maHGD AS maHGD,
+        SELECT t.maTB AS maTB, d.maDT AS maDT, d.kyThu AS kyThu, d.nam AS nam, d.thang AS thang, t.maHGD AS maHGD,
             h.tenHo AS tenHo, c.maCanHo AS maCanHo, c.soCanHo AS soCanHo,
             t.ngayLap AS ngayLap, t.hanNop AS hanNop,
             t.tienPhatSinhKyNay AS tienPhatSinhKyNay, t.noCuTonDong AS noCuTonDong,
@@ -63,4 +64,8 @@ public interface ThongBaoThuRepository extends JpaRepository<ThongBaoThu, String
         WHERE t.maTB = :maTB
         """)
     Optional<NoticeRow> findRowByMaTB(@Param("maTB") String maTB);
+
+    @Modifying
+    @Query("DELETE FROM ThongBaoThu tb WHERE tb.dotThu.maDT = :maDT")
+    void deleteByDotThu(@Param("maDT") String maDT);
 }

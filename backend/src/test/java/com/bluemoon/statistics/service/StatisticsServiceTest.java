@@ -335,4 +335,78 @@ class StatisticsServiceTest {
         var wrongFund = service.findCampaignDonations(null, "LKT_BIENDAO", null);
         assertTrue(wrongFund.isEmpty());
     }
+
+    @Test
+    void dashboard_locTheoNgayCapNhatDungTongNoVaPhaiThu() {
+        LoaiKhoanThu dv = loai("LKT_DV", "Phí dịch vụ", "BAT_BUOC", "HOAT_DONG", 1);
+        when(lktRepo.findAllByOrderByMaLKTAsc()).thenReturn(List.of(dv));
+        when(dotRepo.findByLoaiDotOrderByNgayBatDauDesc("DONG_GOP")).thenReturn(List.of());
+        when(queryRepo.sumDongGopTheoDot(any(), any())).thenReturn(List.of());
+
+        FeeCollectedRow colOct = new FeeCollectedRow() {
+            @Override public String getMaLKT() { return "LKT_DV"; }
+            @Override public BigDecimal getTongDaThu() { return bd("500000"); }
+        };
+        when(queryRepo.sumDaThuPhiTheoKhoan(any(), any())).thenReturn(List.of(colOct));
+
+        ReceivableLineRow line1 = new ReceivableLineRow() {
+            @Override public Long getMaKPT() { return 1L; }
+            @Override public String getMaHGD() { return "HGD002"; }
+            @Override public String getMaDT() { return "DT202610"; }
+            @Override public String getKyThu() { return "10/2026"; }
+            @Override public Integer getNam() { return 2026; }
+            @Override public Integer getThang() { return 10; }
+            @Override public LocalDate getHanNop() { return LocalDate.of(2026, 10, 20); }
+            @Override public String getMaLKT() { return "LKT_DV"; }
+            @Override public BigDecimal getThanhTien() { return bd("800000"); }
+            @Override public BigDecimal getDaThanhToan() { return bd("800000"); }
+        };
+        when(queryRepo.findReceivableLinesInPeriodRange(
+                LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), null))
+                .thenReturn(List.of(line1));
+
+        PaidByKptRow paidBefore15 = new PaidByKptRow() {
+            @Override public Long getMaKPT() { return 1L; }
+            @Override public BigDecimal getTongDaTra() { return bd("500000"); }
+        };
+        when(queryRepo.sumPaidByKptBefore(
+                eq(LocalDate.of(2026, 10, 1)), eq(LocalDate.of(2026, 10, 15)), isNull(), any()))
+                .thenReturn(List.of(paidBefore15));
+
+        DotThu ky10 = new DotThu();
+        ky10.setMaDT("DT202610");
+        ky10.setTenDotThu("Tháng 10/2026");
+        ky10.setKyThu("10/2026");
+        ky10.setThang(10);
+        ky10.setNam(2026);
+        ky10.setNgayBatDau(LocalDate.of(2026, 10, 1));
+        ky10.setHanNop(LocalDate.of(2026, 10, 20));
+        ky10.setTrangThai("DANG_MO");
+
+        DotThu ky11 = new DotThu();
+        ky11.setMaDT("DT202611");
+        ky11.setTenDotThu("Tháng 11/2026");
+        ky11.setKyThu("11/2026");
+        ky11.setThang(11);
+        ky11.setNam(2026);
+        ky11.setNgayBatDau(LocalDate.of(2026, 11, 1));
+        ky11.setHanNop(LocalDate.of(2026, 11, 20));
+        ky11.setTrangThai("DANG_MO");
+        when(dotRepo.findByLoaiDotOrderByNamDescThangDesc("THU_PHI_THANG")).thenReturn(List.of(ky11, ky10));
+
+        when(queryRepo.countPhieuThu(any(), any())).thenReturn(1L);
+        when(hoRepo.findAllDangOWithCanHo()).thenReturn(List.of(new HoGiaDinh()));
+        when(queryRepo.findRecentPayments(any(), any(), any())).thenReturn(List.of());
+
+        StatisticsDashboardResponse res = service.getDashboard(
+                LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15));
+
+        assertEquals(0, bd("800000").compareTo(res.tongPhaiThu()));
+        assertEquals(0, bd("500000").compareTo(res.tongThu()));
+        assertEquals(0, bd("300000").compareTo(res.tongNo()));
+        assertEquals(1, res.soHoConNo());
+        assertEquals(1, res.theoKy().size());
+        assertEquals("DT202610", res.theoKy().get(0).maDT());
+        assertEquals(0, bd("300000").compareTo(res.theoKy().get(0).tongConNo()));
+    }
 }

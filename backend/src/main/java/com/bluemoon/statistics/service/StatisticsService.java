@@ -53,20 +53,15 @@ public class StatisticsService {
     private final ThanhVienBQTRepository thanhVienBQTRepository;
 
     public StatisticsDashboardResponse getDashboard(LocalDate tuNgay, LocalDate denNgay) {
-        if (tuNgay != null && denNgay != null && denNgay.isBefore(tuNgay)) {
-            throw new BusinessException("Đến ngày phải sau hoặc bằng từ ngày");
-        }
-        LocalDateTime tuLuc = tuNgay != null ? tuNgay.atStartOfDay() : MIN_DATETIME;
-        LocalDateTime denLuc = (denNgay != null && denNgay.getYear() < 9999)
-                ? denNgay.plusDays(1).atStartOfDay()
-                : MAX_DATETIME;
+        validateDateRange(tuNgay, denNgay);
+        boolean hasDateFilter = tuNgay != null || denNgay != null;
+        LocalDateTime tuLuc = toStartDateTime(tuNgay);
+        LocalDateTime denLuc = toExclusiveEndDateTime(denNgay);
 
         List<LoaiKhoanThu> allTypes = loaiKhoanThuRepository.findAllByOrderByMaLKTAsc();
         Map<String, LoaiKhoanThu> typeById = allTypes.stream()
                 .collect(Collectors.toMap(LoaiKhoanThu::getMaLKT, Function.identity()));
 
-        Map<String, FeeReceivableRow> receivableByType = queryRepository.sumPhaiThuVaNoTheoKhoan().stream()
-                .collect(Collectors.toMap(FeeReceivableRow::getMaLKT, Function.identity()));
         Map<String, BigDecimal> mandatoryCollectedByType = queryRepository.sumDaThuPhiTheoKhoan(tuLuc, denLuc).stream()
                 .collect(Collectors.toMap(FeeCollectedRow::getMaLKT, r -> nz(r.getTongDaThu())));
 
@@ -91,6 +86,105 @@ public class StatisticsService {
             }
         }
 
+        Map<String, BigDecimal[]> receivableTotalsByType = new LinkedHashMap<>();
+        BigDecimal tongPhaiThu;
+        BigDecimal tongNo;
+        int soHoConNo;
+        Map<String, Long> debtorCountByPeriod;
+        Map<String, PeriodTotals> periodTotalsById = new LinkedHashMap<>();
+
+        if (!hasDateFilter) {
+            Map<String, FeeReceivableRow> receivableByType = queryRepository.sumPhaiThuVaNoTheoKhoan().stream()
+                    .collect(Collectors.toMap(FeeReceivableRow::getMaLKT, Function.identity()));
+            for (Map.Entry<String, FeeReceivableRow> e : receivableByType.entrySet()) {
+                receivableTotalsByType.put(e.getKey(), new BigDecimal[]{
+                        nz(e.getValue().getTongPhaiThu()),
+                        nz(e.getValue().getTongConNo())
+                });
+            }
+            tongPhaiThu = receivableByType.values().stream()
+                    .map(r -> nz(r.getTongPhaiThu()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            List<HouseholdPeriodDebtRow> debtRows = queryRepository.findNoTheoHoVaKy(null);
+            tongNo = debtRows.stream()
+                    .map(r -> nz(r.getConNo()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            soHoConNo = (int) debtRows.stream().map(HouseholdPeriodDebtRow::getMaHGD).distinct().count();
+            debtorCountByPeriod = debtRows.stream()
+                    .collect(Collectors.groupingBy(
+                            HouseholdPeriodDebtRow::getMaDT,
+                            Collectors.mapping(HouseholdPeriodDebtRow::getMaHGD,
+                                    Collectors.collectingAndThen(Collectors.toSet(), s -> (long) s.size()))));
+
+            for (PeriodReceivableRow agg : queryRepository.sumTheoKyThuPhi()) {
+                periodTotalsById.put(agg.getMaDT(), new PeriodTotals(
+                        agg.getSoHoPhatHanh(),
+                        nz(agg.getTongPhaiThu()),
+                        nz(agg.getTongDaThu()),
+                        nz(agg.getTongConNo())));
+            }
+        } else {
+            List<ReceivableLineRow> lines = queryRepository.findReceivableLinesInPeriodRange(tuNgay, denNgay, null);
+            Map<Long, BigDecimal> paidByKpt = denNgay != null
+                    ? queryRepository.sumPaidByKptBefore(tuNgay, denNgay, null, denLuc).stream()
+                            .collect(Collectors.toMap(PaidByKptRow::getMaKPT, r -> nz(r.getTongDaTra())))
+                    : Map.of();
+
+            BigDecimal sumPhaiThu = BigDecimal.ZERO;
+            BigDecimal sumNo = BigDecimal.ZERO;
+            Set<String> debtorHouseholds = new HashSet<>();
+            Map<String, Set<String>> debtorsByPeriod = new LinkedHashMap<>();
+            Map<String, Set<String>> issuedHouseholdsByPeriod = new LinkedHashMap<>();
+            Map<String, BigDecimal[]> periodAmounts = new LinkedHashMap<>();
+
+            for (ReceivableLineRow line : lines) {
+                BigDecimal thanhTien = nz(line.getThanhTien());
+                BigDecimal daThu = denNgay != null
+                        ? paidByKpt.getOrDefault(line.getMaKPT(), BigDecimal.ZERO)
+                        : nz(line.getDaThanhToan());
+                if (daThu.compareTo(thanhTien) > 0) {
+                    daThu = thanhTien;
+                }
+                BigDecimal conNo = thanhTien.subtract(daThu).max(BigDecimal.ZERO);
+
+                sumPhaiThu = sumPhaiThu.add(thanhTien);
+                sumNo = sumNo.add(conNo);
+
+                BigDecimal[] typePair = receivableTotalsByType.computeIfAbsent(
+                        line.getMaLKT(), k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+                typePair[0] = typePair[0].add(thanhTien);
+                typePair[1] = typePair[1].add(conNo);
+
+                issuedHouseholdsByPeriod.computeIfAbsent(line.getMaDT(), k -> new HashSet<>())
+                        .add(line.getMaHGD());
+                BigDecimal[] pAmt = periodAmounts.computeIfAbsent(
+                        line.getMaDT(), k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+                pAmt[0] = pAmt[0].add(thanhTien);
+                pAmt[1] = pAmt[1].add(daThu);
+                pAmt[2] = pAmt[2].add(conNo);
+
+                if (conNo.signum() > 0) {
+                    debtorHouseholds.add(line.getMaHGD());
+                    debtorsByPeriod.computeIfAbsent(line.getMaDT(), k -> new HashSet<>())
+                            .add(line.getMaHGD());
+                }
+            }
+
+            tongPhaiThu = sumPhaiThu;
+            tongNo = sumNo;
+            soHoConNo = debtorHouseholds.size();
+            debtorCountByPeriod = new LinkedHashMap<>();
+            for (Map.Entry<String, Set<String>> e : debtorsByPeriod.entrySet()) {
+                debtorCountByPeriod.put(e.getKey(), (long) e.getValue().size());
+            }
+            for (Map.Entry<String, BigDecimal[]> e : periodAmounts.entrySet()) {
+                BigDecimal[] vals = e.getValue();
+                long soHoPhatHanh = issuedHouseholdsByPeriod.getOrDefault(e.getKey(), Set.of()).size();
+                periodTotalsById.put(e.getKey(), new PeriodTotals(soHoPhatHanh, vals[0], vals[1], vals[2]));
+            }
+        }
+
         // Sắp xếp khoản bắt buộc trước (theo ThuTuGachNo), khoản tự nguyện sau
         List<LoaiKhoanThu> sortedTypes = allTypes.stream()
                 .sorted(Comparator
@@ -102,9 +196,9 @@ public class StatisticsService {
         List<FeeTypeStatResponse> thuTheoKhoan = new ArrayList<>();
         for (LoaiKhoanThu l : sortedTypes) {
             boolean batBuoc = "BAT_BUOC".equals(l.getLoaiThu());
-            FeeReceivableRow rec = receivableByType.get(l.getMaLKT());
-            BigDecimal phaiThu = batBuoc && rec != null ? nz(rec.getTongPhaiThu()) : BigDecimal.ZERO;
-            BigDecimal conNo = batBuoc && rec != null ? nz(rec.getTongConNo()) : BigDecimal.ZERO;
+            BigDecimal[] rec = receivableTotalsByType.get(l.getMaLKT());
+            BigDecimal phaiThu = batBuoc && rec != null ? rec[0] : BigDecimal.ZERO;
+            BigDecimal conNo = batBuoc && rec != null ? rec[1] : BigDecimal.ZERO;
             BigDecimal daThu = batBuoc
                     ? mandatoryCollectedByType.getOrDefault(l.getMaLKT(), BigDecimal.ZERO)
                     : voluntaryCollectedByType.getOrDefault(l.getMaLKT(), BigDecimal.ZERO);
@@ -129,35 +223,18 @@ public class StatisticsService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal tongThu = tongThuPhiBatBuoc.add(tongThuDongGop);
 
-        BigDecimal tongPhaiThu = receivableByType.values().stream()
-                .map(r -> nz(r.getTongPhaiThu()))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        // Công nợ hiện tại theo hộ & kỳ
-        List<HouseholdPeriodDebtRow> debtRows = queryRepository.findNoTheoHoVaKy(null);
-        BigDecimal tongNo = debtRows.stream()
-                .map(r -> nz(r.getConNo()))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        int soHoConNo = (int) debtRows.stream().map(HouseholdPeriodDebtRow::getMaHGD).distinct().count();
-        Map<String, Long> debtorCountByPeriod = debtRows.stream()
-                .collect(Collectors.groupingBy(
-                        HouseholdPeriodDebtRow::getMaDT,
-                        Collectors.mapping(HouseholdPeriodDebtRow::getMaHGD,
-                                Collectors.collectingAndThen(Collectors.toSet(), s -> (long) s.size()))));
-
         // Thống kê theo kỳ thu phí tháng
-        Map<String, PeriodReceivableRow> periodAggById = queryRepository.sumTheoKyThuPhi().stream()
-                .collect(Collectors.toMap(PeriodReceivableRow::getMaDT, Function.identity()));
         List<PeriodStatResponse> theoKy = dotThuRepository
                 .findByLoaiDotOrderByNamDescThangDesc("THU_PHI_THANG")
                 .stream()
+                .filter(d -> !hasDateFilter || overlapsDateRange(d, tuNgay, denNgay))
                 .map(d -> {
-                    PeriodReceivableRow agg = periodAggById.get(d.getMaDT());
-                    long soHoPhatHanh = agg != null ? agg.getSoHoPhatHanh() : 0L;
+                    PeriodTotals agg = periodTotalsById.get(d.getMaDT());
+                    long soHoPhatHanh = agg != null ? agg.soHoPhatHanh() : 0L;
                     long hoNo = debtorCountByPeriod.getOrDefault(d.getMaDT(), 0L);
-                    BigDecimal ps = agg != null ? nz(agg.getTongPhaiThu()) : BigDecimal.ZERO;
-                    BigDecimal dt = agg != null ? nz(agg.getTongDaThu()) : BigDecimal.ZERO;
-                    BigDecimal cn = agg != null ? nz(agg.getTongConNo()) : BigDecimal.ZERO;
+                    BigDecimal ps = agg != null ? agg.tongPhaiThu() : BigDecimal.ZERO;
+                    BigDecimal dt = agg != null ? agg.tongDaThu() : BigDecimal.ZERO;
+                    BigDecimal cn = agg != null ? agg.tongConNo() : BigDecimal.ZERO;
                     return new PeriodStatResponse(d.getMaDT(), d.getTenDotThu(), d.getKyThu(),
                             d.getThang(), d.getNam(), d.getTrangThai(),
                             soHoPhatHanh, hoNo, ps, dt, cn);
@@ -202,7 +279,19 @@ public class StatisticsService {
      * Danh sách toàn bộ hộ còn nợ (kể cả hộ đã chuyển đi), có thể lọc theo kỳ thu maDT và từ khóa.
      */
     public List<DebtorHouseholdResponse> findDebtors(String maDT, String keyword) {
-        List<HouseholdPeriodDebtRow> rows = queryRepository.findNoTheoHoVaKy(blankToNull(maDT));
+        return findDebtors(maDT, keyword, null, null);
+    }
+
+    /**
+     * Danh sách hộ còn nợ có hỗ trợ lọc theo khoảng ngày (lọc theo kỳ thu trong khoảng và tính dư nợ tại mốc đến ngày).
+     */
+    public List<DebtorHouseholdResponse> findDebtors(String maDT, String keyword,
+                                                     LocalDate tuNgay, LocalDate denNgay) {
+        validateDateRange(tuNgay, denNgay);
+        String cleanMaDT = blankToNull(maDT);
+        List<HouseholdPeriodDebtRow> rows = (tuNgay == null && denNgay == null)
+                ? queryRepository.findNoTheoHoVaKy(cleanMaDT)
+                : buildFilteredDebtRows(cleanMaDT, tuNgay, denNgay);
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -279,7 +368,11 @@ public class StatisticsService {
      * #17: Xuất danh sách hộ còn nợ ra file Excel (.xlsx), dùng cùng bộ lọc với findDebtors().
      */
     public byte[] exportDebtorsExcel(String maDT, String keyword) {
-        List<DebtorHouseholdResponse> debtors = findDebtors(maDT, keyword);
+        return exportDebtorsExcel(maDT, keyword, null, null);
+    }
+
+    public byte[] exportDebtorsExcel(String maDT, String keyword, LocalDate tuNgay, LocalDate denNgay) {
+        List<DebtorHouseholdResponse> debtors = findDebtors(maDT, keyword, tuNgay, denNgay);
 
         List<String> headers = List.of(
                 "STT", "Mã hộ", "Số căn hộ", "Tầng", "Tên hộ gia đình",
@@ -313,11 +406,19 @@ public class StatisticsService {
      * Danh sách người / hộ đã quyên góp quỹ tự nguyện, lọc theo đợt đóng góp (maDT), loại quỹ (maLKT) hoặc từ khóa.
      */
     public List<CampaignDonationResponse> findCampaignDonations(String maDT, String maLKT, String keyword) {
+        return findCampaignDonations(maDT, maLKT, keyword, null, null);
+    }
+
+    public List<CampaignDonationResponse> findCampaignDonations(String maDT, String maLKT, String keyword,
+                                                                LocalDate tuNgay, LocalDate denNgay) {
+        validateDateRange(tuNgay, denNgay);
         String cleanMaDT = blankToNull(maDT);
         String cleanMaLKT = blankToNull(maLKT);
         String kw = (keyword == null || keyword.isBlank()) ? null : normalize(keyword);
 
-        List<CampaignDonationRow> rows = queryRepository.findDonations(cleanMaDT);
+        List<CampaignDonationRow> rows = (tuNgay == null && denNgay == null)
+                ? queryRepository.findDonations(cleanMaDT)
+                : queryRepository.findDonationsInRange(cleanMaDT, toStartDateTime(tuNgay), toExclusiveEndDateTime(denNgay));
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -401,6 +502,103 @@ public class StatisticsService {
                             tenNguoiThu, tt.getGhiChu());
                 })
                 .toList();
+    }
+
+    private record PeriodTotals(long soHoPhatHanh, BigDecimal tongPhaiThu, BigDecimal tongDaThu, BigDecimal tongConNo) {}
+
+    private List<HouseholdPeriodDebtRow> buildFilteredDebtRows(String maDT, LocalDate tuNgay, LocalDate denNgay) {
+        List<ReceivableLineRow> lines = queryRepository.findReceivableLinesInPeriodRange(tuNgay, denNgay, maDT);
+        if (lines.isEmpty()) {
+            return List.of();
+        }
+        LocalDateTime denLuc = toExclusiveEndDateTime(denNgay);
+        Map<Long, BigDecimal> paidByKpt = denNgay != null
+                ? queryRepository.sumPaidByKptBefore(tuNgay, denNgay, maDT, denLuc).stream()
+                        .collect(Collectors.toMap(PaidByKptRow::getMaKPT, r -> nz(r.getTongDaTra())))
+                : Map.of();
+
+        record GroupKey(String maHGD, String maDT) {}
+        class Acc {
+            String maHGD;
+            String maDT;
+            String kyThu;
+            Integer nam;
+            Integer thang;
+            LocalDate hanNop;
+            long soKhoanConNo;
+            BigDecimal conNo = BigDecimal.ZERO;
+        }
+
+        Map<GroupKey, Acc> grouped = new LinkedHashMap<>();
+        for (ReceivableLineRow line : lines) {
+            BigDecimal thanhTien = nz(line.getThanhTien());
+            BigDecimal daThu = denNgay != null
+                    ? paidByKpt.getOrDefault(line.getMaKPT(), BigDecimal.ZERO)
+                    : nz(line.getDaThanhToan());
+            BigDecimal conNo = thanhTien.subtract(daThu).max(BigDecimal.ZERO);
+            if (conNo.signum() <= 0) {
+                continue;
+            }
+            Acc acc = grouped.computeIfAbsent(new GroupKey(line.getMaHGD(), line.getMaDT()), k -> {
+                Acc a = new Acc();
+                a.maHGD = line.getMaHGD();
+                a.maDT = line.getMaDT();
+                a.kyThu = line.getKyThu();
+                a.nam = line.getNam();
+                a.thang = line.getThang();
+                a.hanNop = line.getHanNop();
+                return a;
+            });
+            acc.soKhoanConNo++;
+            acc.conNo = acc.conNo.add(conNo);
+            if (line.getHanNop() != null && (acc.hanNop == null || line.getHanNop().isBefore(acc.hanNop))) {
+                acc.hanNop = line.getHanNop();
+            }
+        }
+
+        List<HouseholdPeriodDebtRow> result = new ArrayList<>();
+        for (Acc acc : grouped.values()) {
+            if (acc.conNo.signum() <= 0) {
+                continue;
+            }
+            result.add(new HouseholdPeriodDebtRow() {
+                @Override public String getMaHGD() { return acc.maHGD; }
+                @Override public String getMaDT() { return acc.maDT; }
+                @Override public String getKyThu() { return acc.kyThu; }
+                @Override public Integer getNam() { return acc.nam; }
+                @Override public Integer getThang() { return acc.thang; }
+                @Override public LocalDate getHanNop() { return acc.hanNop; }
+                @Override public long getSoKhoanConNo() { return acc.soKhoanConNo; }
+                @Override public BigDecimal getConNo() { return acc.conNo; }
+            });
+        }
+        return result;
+    }
+
+    private static void validateDateRange(LocalDate tuNgay, LocalDate denNgay) {
+        if (tuNgay != null && denNgay != null && denNgay.isBefore(tuNgay)) {
+            throw new BusinessException("Đến ngày phải sau hoặc bằng từ ngày");
+        }
+    }
+
+    private static LocalDateTime toStartDateTime(LocalDate tuNgay) {
+        return tuNgay != null ? tuNgay.atStartOfDay() : MIN_DATETIME;
+    }
+
+    private static LocalDateTime toExclusiveEndDateTime(LocalDate denNgay) {
+        return (denNgay != null && denNgay.getYear() < 9999)
+                ? denNgay.plusDays(1).atStartOfDay()
+                : MAX_DATETIME;
+    }
+
+    private static boolean overlapsDateRange(DotThu d, LocalDate tuNgay, LocalDate denNgay) {
+        if (tuNgay != null && d.getHanNop() != null && d.getHanNop().isBefore(tuNgay)) {
+            return false;
+        }
+        if (denNgay != null && d.getNgayBatDau() != null && d.getNgayBatDau().isAfter(denNgay)) {
+            return false;
+        }
+        return true;
     }
 
     private static String nhanTrangThaiHo(String trangThai) {

@@ -35,23 +35,29 @@ public class StatisticsController {
     @GetMapping("/debtors")
     public List<DebtorHouseholdResponse> listDebtors(
             @RequestParam(required = false) String maDT,
-            @RequestParam(required = false) String keyword) {
-        return statisticsService.findDebtors(maDT, keyword);
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay) {
+        return statisticsService.findDebtors(maDT, keyword, tuNgay, denNgay);
     }
 
     @GetMapping("/campaigns/donations")
     public List<CampaignDonationResponse> listCampaignDonations(
             @RequestParam(required = false) String maDT,
             @RequestParam(required = false) String maLKT,
-            @RequestParam(required = false) String keyword) {
-        return statisticsService.findCampaignDonations(maDT, maLKT, keyword);
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay) {
+        return statisticsService.findCampaignDonations(maDT, maLKT, keyword, tuNgay, denNgay);
     }
 
     @GetMapping("/debtors/export")
     public ResponseEntity<byte[]> exportDebtors(
             @RequestParam(required = false) String maDT,
-            @RequestParam(required = false) String keyword) {
-        byte[] file = statisticsService.exportDebtorsExcel(maDT, keyword);
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay) {
+        byte[] file = statisticsService.exportDebtorsExcel(maDT, keyword, tuNgay, denNgay);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename("danh-sach-ho-con-no-" + LocalDate.now() + ".xlsx").build().toString())
