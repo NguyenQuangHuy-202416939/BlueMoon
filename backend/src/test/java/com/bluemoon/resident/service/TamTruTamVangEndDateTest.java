@@ -5,6 +5,8 @@ import com.bluemoon.common.exception.NotFoundException;
 import com.bluemoon.resident.dto.TamTruTamVangResponse;
 import com.bluemoon.resident.entity.NhanKhau;
 import com.bluemoon.resident.entity.TamTruTamVang;
+import com.bluemoon.resident.repository.CanHoRepository;
+import com.bluemoon.resident.repository.HoGiaDinhRepository;
 import com.bluemoon.resident.repository.NhanKhauRepository;
 import com.bluemoon.resident.repository.TamTruTamVangRepository;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,8 @@ class TamTruTamVangEndDateTest {
     @Mock TamTruTamVangRepository tamTruTamVangRepository;
     @Mock NhanKhauRepository nhanKhauRepository;
     @Mock CuDanService cuDanService;
+    @Mock CanHoRepository canHoRepository;
+    @Mock HoGiaDinhRepository hoGiaDinhRepository;
     @InjectMocks TamTruTamVangService service;
 
     private TamTruTamVang phieu(String cotTrangThai, LocalDate batDau, LocalDate ketThuc) {

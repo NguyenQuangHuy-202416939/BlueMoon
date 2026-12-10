@@ -1,5 +1,6 @@
 package com.bluemoon.fee.service;
 
+import com.bluemoon.common.exception.BusinessException;
 import com.bluemoon.common.security.CurrentUserService;
 import com.bluemoon.fee.calculator.AreaFeeCalculator;
 import com.bluemoon.fee.calculator.FeeCalculatorRegistry;
@@ -116,11 +117,13 @@ class PeriodServiceTest {
         d.setKyThu("12/2026");
         d.setThang(12);
         d.setNam(2026);
+        when(kptRepo.findMaDTWithPayments()).thenReturn(Set.of());
         when(dotRepo.findByLoaiDotOrderByNamDescThangDesc("THU_PHI_THANG")).thenReturn(List.of(d));
 
         var list = service.list();
         assertEquals(1, list.size());
         assertEquals("DT202612", list.get(0).maDT());
+        assertFalse(list.get(0).coThanhToan());
     }
 
     @Test
@@ -142,5 +145,50 @@ class PeriodServiceTest {
         assertEquals("DANG_MO", dot12.getTrangThai());
         verify(dotRepo).save(dot12);
         verify(debt).noTheoHoTruocKy(2026, 12);
+    }
+
+    @Test
+    void xoaKyThuChuaCoThanhToanThanhCong() {
+        when(kptRepo.existsByThongBaoThu_DotThu_MaDTAndDaThanhToanGreaterThan("DT202610", BigDecimal.ZERO))
+                .thenReturn(false);
+        when(kptRepo.existsPaymentDetailByDotThu("DT202610")).thenReturn(false);
+
+        service.delete("DT202610");
+
+        verify(kptRepo).deleteByDotThu("DT202610");
+        verify(tbRepo).deleteByDotThu("DT202610");
+        verify(dotRepo).delete(any(DotThu.class));
+    }
+
+    @Test
+    void xoaKyThuDaKhoaHoacCoThanhToanBiTuChoi() {
+        DotThu locked = new DotThu();
+        locked.setMaDT("DT202609");
+        locked.setLoaiDot("THU_PHI_THANG");
+        locked.setKyThu("09/2026");
+        locked.setTrangThai("DA_KHOA");
+        when(dotRepo.findById("DT202609")).thenReturn(Optional.of(locked));
+
+        assertThrows(BusinessException.class, () -> service.delete("DT202609"));
+        verify(dotRepo, never()).delete(any());
+
+        when(kptRepo.existsByThongBaoThu_DotThu_MaDTAndDaThanhToanGreaterThan("DT202610", BigDecimal.ZERO))
+                .thenReturn(true);
+        assertThrows(BusinessException.class, () -> service.delete("DT202610"));
+        verify(dotRepo, never()).delete(any());
+    }
+
+    @Test
+    void khoaVaMoKhoaKyThuThanhCong() {
+        when(dotRepo.save(any(DotThu.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(kptRepo.existsByThongBaoThu_DotThu_MaDTAndDaThanhToanGreaterThan("DT202610", BigDecimal.ZERO))
+                .thenReturn(false);
+        when(kptRepo.existsPaymentDetailByDotThu("DT202610")).thenReturn(false);
+
+        var locked = service.setLocked("DT202610", true);
+        assertEquals("DA_KHOA", locked.trangThai());
+
+        var unlocked = service.setLocked("DT202610", false);
+        assertEquals("DANG_MO", unlocked.trangThai());
     }
 }

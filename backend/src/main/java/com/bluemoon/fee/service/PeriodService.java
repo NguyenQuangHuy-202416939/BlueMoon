@@ -40,8 +40,9 @@ public class PeriodService {
 
     @Transactional(readOnly = true)
     public List<DotThuResponse> list() {
+        Set<String> paidMaDTs = khoanPhaiThuRepository.findMaDTWithPayments();
         return dotThuRepository.findByLoaiDotOrderByNamDescThangDesc("THU_PHI_THANG").stream()
-                .map(DotThuResponse::from)
+                .map(d -> DotThuResponse.from(d, paidMaDTs.contains(d.getMaDT())))
                 .toList();
     }
 
@@ -113,6 +114,47 @@ public class PeriodService {
             dotThuRepository.save(dot);
         }
         return summarize(maDT, plans);
+    }
+
+    @Transactional
+    public DotThuResponse setLocked(String maDT, boolean khoa) {
+        DotThu dot = dotThuRepository.findById(maDT)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy đợt thu: " + maDT));
+        if (!"THU_PHI_THANG".equals(dot.getLoaiDot())) {
+            throw new BusinessException("Chỉ có thể khóa hoặc mở khóa kỳ thu phí tháng");
+        }
+        if (khoa) {
+            dot.setTrangThai("DA_KHOA");
+        } else {
+            boolean hasNotices = !thongBaoThuRepository.findMaHGDByDotThu(maDT).isEmpty();
+            boolean started = dot.getNgayBatDau() == null || !dot.getNgayBatDau().isAfter(LocalDate.now());
+            dot.setTrangThai((hasNotices || started) ? "DANG_MO" : "CHUA_MO");
+        }
+        DotThu saved = dotThuRepository.save(dot);
+        return DotThuResponse.from(saved, hasPayments(maDT));
+    }
+
+    @Transactional
+    public void delete(String maDT) {
+        DotThu dot = dotThuRepository.findById(maDT)
+                .orElseThrow(() -> new NotFoundException("Không tìm thấy đợt thu: " + maDT));
+        if (!"THU_PHI_THANG".equals(dot.getLoaiDot())) {
+            throw new BusinessException("Chỉ có thể xóa kỳ thu phí tháng");
+        }
+        if ("DA_KHOA".equals(dot.getTrangThai())) {
+            throw new BusinessException("Kỳ thu đã khóa, không thể xóa");
+        }
+        if (hasPayments(maDT)) {
+            throw new BusinessException("Kỳ thu " + dot.getKyThu() + " đã có phát sinh thanh toán, không thể xóa");
+        }
+        khoanPhaiThuRepository.deleteByDotThu(maDT);
+        thongBaoThuRepository.deleteByDotThu(maDT);
+        dotThuRepository.delete(dot);
+    }
+
+    private boolean hasPayments(String maDT) {
+        return khoanPhaiThuRepository.existsByThongBaoThu_DotThu_MaDTAndDaThanhToanGreaterThan(maDT, BigDecimal.ZERO)
+                || khoanPhaiThuRepository.existsPaymentDetailByDotThu(maDT);
     }
 
     private DotThu loadDot(String maDT) {

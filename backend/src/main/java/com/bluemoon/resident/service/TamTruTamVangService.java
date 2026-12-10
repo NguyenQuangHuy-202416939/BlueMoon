@@ -2,10 +2,14 @@ package com.bluemoon.resident.service;
 
 import com.bluemoon.common.exception.BusinessException;
 import com.bluemoon.common.exception.NotFoundException;
+import com.bluemoon.common.util.ExcelExporter;
 import com.bluemoon.resident.dto.TamTruTamVangRequest;
 import com.bluemoon.resident.dto.TamTruTamVangResponse;
+import com.bluemoon.resident.entity.CanHo;
 import com.bluemoon.resident.entity.NhanKhau;
 import com.bluemoon.resident.entity.TamTruTamVang;
+import com.bluemoon.resident.repository.CanHoRepository;
+import com.bluemoon.resident.repository.HoGiaDinhRepository;
 import com.bluemoon.resident.repository.NhanKhauRepository;
 import com.bluemoon.resident.repository.TamTruTamVangRepository;
 import lombok.RequiredArgsConstructor;
@@ -13,12 +17,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Set;
-
-import com.bluemoon.common.util.ExcelExporter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+
 @Service
 @RequiredArgsConstructor
 public class TamTruTamVangService {
@@ -29,6 +34,8 @@ public class TamTruTamVangService {
     private final TamTruTamVangRepository tamTruTamVangRepository;
     private final NhanKhauRepository nhanKhauRepository;
     private final CuDanService cuDanService;
+    private final CanHoRepository canHoRepository;
+    private final HoGiaDinhRepository hoGiaDinhRepository;
 
     @Transactional(readOnly = true)
     public List<TamTruTamVangResponse> search(String loaiKhaiBao, String trangThai, String keyword) {
@@ -48,6 +55,15 @@ public class TamTruTamVangService {
         }
         if (request.ngayKetThuc().isBefore(request.ngayBatDau())) {
             throw new BusinessException("Ngày kết thúc không được nhỏ hơn ngày bắt đầu");
+        }
+
+        CanHo targetCanHo = null;
+        if ("TAM_TRU".equals(loai)) {
+            targetCanHo = resolveTargetCanHo(request.maCanHo(), request.diaChiLienQuan());
+            if (targetCanHo != null && "NGUNG_SU_DUNG".equals(targetCanHo.getTrangThai())) {
+                throw new BusinessException("Căn hộ " + targetCanHo.getSoCanHo()
+                        + " đã ngừng sử dụng, không thể khai báo tạm trú");
+            }
         }
 
         NhanKhau nhanKhau;
@@ -85,7 +101,12 @@ public class TamTruTamVangService {
         khaiBao.setLyDo(request.lyDo().trim());
         khaiBao.setTrangThai("HIEU_LUC"); // chỉ DA_HUY mới có nghĩa trong DB; trạng thái thật tính từ ngày
 
-        return TamTruTamVangResponse.from(tamTruTamVangRepository.save(khaiBao));
+        TamTruTamVang saved = tamTruTamVangRepository.save(khaiBao);
+        if ("TAM_TRU".equals(loai) && targetCanHo != null) {
+            syncApartmentStatusForTamTru(targetCanHo, saved);
+        }
+
+        return TamTruTamVangResponse.from(saved);
     }
 
     @Transactional
@@ -102,10 +123,17 @@ public class TamTruTamVangService {
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy phiếu khai báo tạm trú/tạm vắng #" + maKhaiBao));
 
         khaiBao.setTrangThai(status);
-        return TamTruTamVangResponse.from(tamTruTamVangRepository.save(khaiBao));
+        TamTruTamVang saved = tamTruTamVangRepository.save(khaiBao);
+        if ("TAM_TRU".equals(saved.getLoaiKhaiBao())) {
+            CanHo canHo = resolveCanHoFromAddress(saved.getDiaChiLienQuan());
+            if (canHo != null) {
+                syncApartmentStatusForTamTru(canHo, saved);
+            }
+        }
+        return TamTruTamVangResponse.from(saved);
     }
 
-        /**
+    /**
      * Sửa ngày kết thúc: rút ngắn khi người dân về sớm, hoặc gia hạn.
      * Phiếu đã hủy thì không sửa. Trạng thái HIEU_LUC/HET_HAN tự tính lại từ ngày mới.
      */
@@ -122,7 +150,106 @@ public class TamTruTamVangService {
         }
 
         khaiBao.setNgayKetThuc(ngayKetThucMoi);
-        return TamTruTamVangResponse.from(tamTruTamVangRepository.save(khaiBao));
+        TamTruTamVang saved = tamTruTamVangRepository.save(khaiBao);
+        if ("TAM_TRU".equals(saved.getLoaiKhaiBao())) {
+            CanHo canHo = resolveCanHoFromAddress(saved.getDiaChiLienQuan());
+            if (canHo != null) {
+                syncApartmentStatusForTamTru(canHo, saved);
+            }
+        }
+        return TamTruTamVangResponse.from(saved);
+    }
+
+    private CanHo resolveTargetCanHo(String maCanHo, String diaChiLienQuan) {
+        String cleanMa = normalizeBlankToNull(maCanHo);
+        if (cleanMa != null) {
+            return canHoRepository.findById(cleanMa.toUpperCase())
+                    .orElseThrow(() -> new NotFoundException("Không tìm thấy căn hộ: " + cleanMa));
+        }
+        return resolveCanHoFromAddress(diaChiLienQuan);
+    }
+
+    private CanHo resolveCanHoFromAddress(String diaChiLienQuan) {
+        String cleanAddr = normalizeBlankToNull(diaChiLienQuan);
+        if (cleanAddr == null) {
+            return null;
+        }
+        List<CanHo> all = canHoRepository.findAll();
+        if (all.isEmpty()) {
+            return null;
+        }
+        List<CanHo> byMaDesc = all.stream()
+                .sorted(Comparator.comparingInt((CanHo c) -> c.getMaCanHo().length()).reversed())
+                .toList();
+        for (CanHo c : byMaDesc) {
+            if (matchesToken(cleanAddr, c.getMaCanHo())) {
+                return c;
+            }
+        }
+        List<CanHo> bySoDesc = all.stream()
+                .sorted(Comparator.comparingInt((CanHo c) -> c.getSoCanHo().length()).reversed())
+                .toList();
+        for (CanHo c : bySoDesc) {
+            if (cleanAddr.equalsIgnoreCase(c.getSoCanHo()) || matchesRoomPrefix(cleanAddr, c.getSoCanHo())) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private void syncApartmentStatusForTamTru(CanHo canHo, TamTruTamVang changedRecord) {
+        LocalDate homNay = LocalDate.now();
+        String effectiveStatus = changedRecord.tinhTrangThai(homNay);
+        if ("HIEU_LUC".equals(effectiveStatus)) {
+            if ("TRONG".equals(canHo.getTrangThai())) {
+                canHo.setTrangThai("DANG_O");
+                canHoRepository.save(canHo);
+            }
+        } else if ("DANG_O".equals(canHo.getTrangThai())) {
+            boolean hasActiveHousehold = hoGiaDinhRepository
+                    .findFirstByCanHo_MaCanHoAndTrangThai(canHo.getMaCanHo(), "DANG_O")
+                    .isPresent();
+            if (hasActiveHousehold) {
+                return;
+            }
+            List<TamTruTamVang> activeTamTrus = tamTruTamVangRepository
+                    .searchTamTruTamVang("TAM_TRU", "HIEU_LUC", null, homNay);
+            boolean hasOtherActiveTamTru = activeTamTrus.stream()
+                    .filter(r -> !r.getMaKhaiBao().equals(changedRecord.getMaKhaiBao()))
+                    .anyMatch(r -> matchesCanHo(r.getDiaChiLienQuan(), canHo));
+            if (!hasOtherActiveTamTru) {
+                canHo.setTrangThai("TRONG");
+                canHoRepository.save(canHo);
+            }
+        }
+    }
+
+    private boolean matchesCanHo(String diaChiLienQuan, CanHo canHo) {
+        String cleanAddr = normalizeBlankToNull(diaChiLienQuan);
+        if (cleanAddr == null) {
+            return false;
+        }
+        return matchesToken(cleanAddr, canHo.getMaCanHo())
+                || cleanAddr.equalsIgnoreCase(canHo.getSoCanHo())
+                || matchesRoomPrefix(cleanAddr, canHo.getSoCanHo());
+    }
+
+    private static boolean matchesToken(String text, String token) {
+        if (token == null || token.isBlank()) {
+            return false;
+        }
+        Pattern pattern = Pattern.compile("(?i)(?<![A-Za-z0-9])" + Pattern.quote(token) + "(?![A-Za-z0-9])");
+        return pattern.matcher(text).find();
+    }
+
+    private static boolean matchesRoomPrefix(String text, String soCanHo) {
+        if (soCanHo == null || soCanHo.isBlank()) {
+            return false;
+        }
+        Pattern pattern = Pattern.compile(
+                "(?iu)(?:phòng|phong|căn\\s*hộ|can\\s*ho|căn|can|p\\.?)[\\s:\\-]*"
+                        + Pattern.quote(soCanHo) + "(?![A-Za-z0-9])");
+        return pattern.matcher(text).find();
     }
 
     private String normalizeBlankToNull(String value) {
@@ -133,7 +260,7 @@ public class TamTruTamVangService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-        /** Xuất danh sách tạm trú/tạm vắng ra Excel, cùng bộ lọc với search(). Trạng thái đã tính từ ngày. */
+    /** Xuất danh sách tạm trú/tạm vắng ra Excel, cùng bộ lọc với search(). Trạng thái đã tính từ ngày. */
     @Transactional(readOnly = true)
     public byte[] exportExcel(String loaiKhaiBao, String trangThai, String keyword) {
         List<TamTruTamVangResponse> list = search(loaiKhaiBao, trangThai, keyword);

@@ -2,6 +2,8 @@ package com.bluemoon.resident.service;
 
 import com.bluemoon.resident.entity.NhanKhau;
 import com.bluemoon.resident.entity.TamTruTamVang;
+import com.bluemoon.resident.repository.CanHoRepository;
+import com.bluemoon.resident.repository.HoGiaDinhRepository;
 import com.bluemoon.resident.repository.NhanKhauRepository;
 import com.bluemoon.resident.repository.TamTruTamVangRepository;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -27,6 +29,8 @@ class TamTruTamVangExportTest {
     @Mock TamTruTamVangRepository tamTruTamVangRepository;
     @Mock NhanKhauRepository nhanKhauRepository;
     @Mock CuDanService cuDanService;
+    @Mock CanHoRepository canHoRepository;
+    @Mock HoGiaDinhRepository hoGiaDinhRepository;
     @InjectMocks TamTruTamVangService service;
 
     private TamTruTamVang phieu(long ma, String loai, LocalDate ketThuc, String cotTrangThai) {

@@ -5,12 +5,24 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 
 public interface KhoanPhaiThuRepository extends JpaRepository<KhoanPhaiThu, Long> {
+
+    interface NoticePaymentRow {
+        String getMaTT();
+        LocalDateTime getNgayNop();
+        String getHinhThucTT();
+        String getGhiChu();
+        String getKyThu();
+        BigDecimal getSoTienGach();
+    }
 
     // Nợ của mọi hộ còn nợ (gồm cả hộ đã chuyển đi). maDTLoaiTru: bỏ qua đợt này (có thể null)
     @Query("""
@@ -77,4 +89,89 @@ public interface KhoanPhaiThuRepository extends JpaRepository<KhoanPhaiThu, Long
         WHERE tb.maHGD = :maHGD AND k.thanhTien > k.daThanhToan
     """)
     List<KhoanPhaiThu> findConNoByHoForUpdate(@Param("maHGD") String maHGD);
+
+    boolean existsByThongBaoThu_DotThu_MaDTAndDaThanhToanGreaterThan(String maDT, BigDecimal amount);
+
+    @Query("""
+        SELECT COUNT(ct) > 0
+        FROM ChiTietThanhToan ct, KhoanPhaiThu k
+        WHERE ct.id.maKPT = k.maKPT
+          AND k.thongBaoThu.dotThu.maDT = :maDT
+    """)
+    boolean existsPaymentDetailByDotThu(@Param("maDT") String maDT);
+
+    @Query("""
+        SELECT DISTINCT tb.dotThu.maDT
+        FROM KhoanPhaiThu k
+        JOIN k.thongBaoThu tb
+        WHERE k.daThanhToan > 0
+           OR EXISTS (SELECT 1 FROM ChiTietThanhToan ct WHERE ct.id.maKPT = k.maKPT)
+    """)
+    Set<String> findMaDTWithPayments();
+
+    @Query("""
+        SELECT COALESCE(SUM(k.thanhTien - k.daThanhToan), 0)
+        FROM KhoanPhaiThu k
+        JOIN k.thongBaoThu tb
+        JOIN tb.dotThu d
+        JOIN k.loaiKhoanThu l
+        WHERE tb.maHGD = :maHGD
+          AND l.loaiThu = 'BAT_BUOC'
+          AND (d.nam < :nam OR (d.nam = :nam AND d.thang < :thang))
+    """)
+    BigDecimal tongNoTruocKyCuaHo(@Param("maHGD") String maHGD,
+                                  @Param("nam") int nam,
+                                  @Param("thang") int thang);
+
+    @Query("""
+        SELECT tt.maTT AS maTT,
+               tt.ngayNop AS ngayNop,
+               tt.hinhThucTT AS hinhThucTT,
+               tt.ghiChu AS ghiChu,
+               d.kyThu AS kyThu,
+               COALESCE(SUM(ct.soTienTra), 0) AS soTienGach
+        FROM ChiTietThanhToan ct, ThanhToan tt, KhoanPhaiThu k
+        JOIN k.thongBaoThu tb
+        JOIN tb.dotThu d
+        WHERE ct.id.maTT = tt.maTT
+          AND ct.id.maKPT = k.maKPT
+          AND tt.trangThai = 'HIEU_LUC'
+          AND tb.maTB = :maTB
+        GROUP BY tt.maTT, tt.ngayNop, tt.hinhThucTT, tt.ghiChu, d.kyThu
+        ORDER BY tt.ngayNop ASC, tt.maTT ASC
+    """)
+    List<NoticePaymentRow> findPaymentsByMaTB(@Param("maTB") String maTB);
+
+    @Query("""
+        SELECT tt.maTT AS maTT,
+               tt.ngayNop AS ngayNop,
+               tt.hinhThucTT AS hinhThucTT,
+               tt.ghiChu AS ghiChu,
+               d.kyThu AS kyThu,
+               COALESCE(SUM(ct.soTienTra), 0) AS soTienGach
+        FROM ChiTietThanhToan ct, ThanhToan tt, KhoanPhaiThu k
+        JOIN k.thongBaoThu tb
+        JOIN tb.dotThu d
+        JOIN k.loaiKhoanThu l
+        WHERE ct.id.maTT = tt.maTT
+          AND ct.id.maKPT = k.maKPT
+          AND tt.trangThai = 'HIEU_LUC'
+          AND l.loaiThu = 'BAT_BUOC'
+          AND tb.maHGD = :maHGD
+          AND tt.ngayNop >= :tuLuc
+          AND (d.nam < :nam OR (d.nam = :nam AND d.thang < :thang))
+        GROUP BY tt.maTT, tt.ngayNop, tt.hinhThucTT, tt.ghiChu, d.kyThu
+        ORDER BY tt.ngayNop ASC, tt.maTT ASC
+    """)
+    List<NoticePaymentRow> findPriorDebtPaymentsAfter(@Param("maHGD") String maHGD,
+                                                      @Param("nam") int nam,
+                                                      @Param("thang") int thang,
+                                                      @Param("tuLuc") LocalDateTime tuLuc);
+
+    @Modifying
+    @Query("""
+        DELETE FROM KhoanPhaiThu k
+        WHERE k.thongBaoThu.maTB IN (SELECT tb.maTB FROM ThongBaoThu tb WHERE tb.dotThu.maDT = :maDT)
+    """)
+    void deleteByDotThu(@Param("maDT") String maDT);
 }

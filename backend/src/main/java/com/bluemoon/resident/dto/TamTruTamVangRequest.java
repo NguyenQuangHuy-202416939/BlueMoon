@@ -34,5 +34,8 @@ public record TamTruTamVangRequest(
         String diaChiLienQuan,
 
         @NotBlank(message = "Lý do không được để trống")
-        String lyDo
+        String lyDo,
+
+        // Mã căn hộ liên quan (tùy chọn, dùng khi đăng ký tạm trú để đồng bộ trạng thái căn hộ)
+        String maCanHo
 ) {}

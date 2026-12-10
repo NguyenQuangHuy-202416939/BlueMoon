@@ -13,6 +13,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageImpl;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -85,5 +87,39 @@ class NoticeServiceTest {
         verify(tbRepo).searchNotices(any(), any(), any(), cap.capture());
         assertEquals(100, cap.getValue().getPageSize());
         assertEquals(0, cap.getValue().getPageNumber());
+    }
+
+    @Test
+    void chiTiet_traVeLichSuCacLanThuVaDoiChieuNoCuSauLap() {
+        NoticeRow r = row("630000");
+        when(r.getMaHGD()).thenReturn("HGD002");
+        when(r.getNam()).thenReturn(2026);
+        when(r.getThang()).thenReturn(11);
+        when(r.getNgayLap()).thenReturn(LocalDate.of(2026, 11, 1));
+        when(tbRepo.findRowByMaTB("TB_11_HGD002")).thenReturn(Optional.of(r));
+        when(kptRepo.findByThongBaoThu_MaTBOrderByMaKPTAsc("TB_11_HGD002"))
+                .thenReturn(List.of(khoan("Phí dịch vụ", "800000")));
+        when(kptRepo.tongNoCuaHo("HGD002")).thenReturn(new BigDecimal("1860000"));
+        when(kptRepo.tongNoTruocKyCuaHo("HGD002", 2026, 11)).thenReturn(new BigDecimal("430000"));
+        when(kptRepo.findPaymentsByMaTB("TB_11_HGD002")).thenReturn(List.of());
+
+        KhoanPhaiThuRepository.NoticePaymentRow priorPay = new KhoanPhaiThuRepository.NoticePaymentRow() {
+            @Override public String getMaTT() { return "TT20261112_01"; }
+            @Override public LocalDateTime getNgayNop() { return LocalDateTime.of(2026, 11, 12, 11, 20); }
+            @Override public String getHinhThucTT() { return "Tiền mặt"; }
+            @Override public String getGhiChu() { return "Nộp thêm trừ nợ cũ"; }
+            @Override public String getKyThu() { return "10/2026"; }
+            @Override public BigDecimal getSoTienGach() { return new BigDecimal("200000"); }
+        };
+        when(kptRepo.findPriorDebtPaymentsAfter("HGD002", 2026, 11, LocalDate.of(2026, 11, 1).atStartOfDay()))
+                .thenReturn(List.of(priorPay));
+
+        NoticeDetailResponse res = service.getDetail("TB_11_HGD002");
+
+        assertEquals(0, new BigDecimal("200000").compareTo(res.daTraNoCuSauLap()));
+        assertEquals(0, new BigDecimal("430000").compareTo(res.noCuConLaiHienTai()));
+        assertEquals(1, res.lichSuThu().size());
+        assertEquals("NO_KY_TRUOC", res.lichSuThu().get(0).phamVi());
+        assertEquals("10/2026", res.lichSuThu().get(0).kyThuDuocTru());
     }
 }
