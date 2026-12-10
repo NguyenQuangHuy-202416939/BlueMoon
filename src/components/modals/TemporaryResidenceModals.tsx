@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { temporaryResidenceService } from '../../services';
 import type {
+  CanHoResponse,
   LoaiKhaiBao,
   NhanKhauResponse,
   TamTruTamVangRequest,
@@ -11,10 +12,22 @@ import {
   CCCD_REGEX,
   LOAI_KHAI_BAO_LABELS,
   PHONE_REGEX,
+  TRANG_THAI_CAN_HO_BADGES,
+  TRANG_THAI_CAN_HO_LABELS,
   TRANG_THAI_KHAI_BAO_LABELS,
 } from '../../constants/labels';
 import { getErrorMessage } from '../../utils/error';
 import { useToast } from '../ui/ToastProvider';
+
+function normalizeSearch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
 
 function todayIso(): string {
   const now = new Date();
@@ -27,10 +40,12 @@ const ALL_STATUSES: TrangThaiKhaiBao[] = ['HIEU_LUC', 'HET_HAN', 'DA_HUY'];
 
 export function CreateTemporaryResidenceModal({
   residents,
+  apartments,
   onClose,
   onCreated,
 }: {
   residents: NhanKhauResponse[];
+  apartments: CanHoResponse[];
   onClose: () => void;
   onCreated: (created: TamTruTamVangResponse) => void;
 }) {
@@ -48,12 +63,68 @@ export function CreateTemporaryResidenceModal({
   const [ngayBatDau, setNgayBatDau] = useState(todayIso());
   const [ngayKetThuc, setNgayKetThuc] = useState(todayIso());
   const [diaChiLienQuan, setDiaChiLienQuan] = useState('');
+  const [selectedMaCanHo, setSelectedMaCanHo] = useState('');
+  const [roomQuery, setRoomQuery] = useState('');
+  const [roomDropdownOpen, setRoomDropdownOpen] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
+  const roomPickerRef = useRef<HTMLDivElement>(null);
   const [lyDo, setLyDo] = useState('');
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const useNewPersonForm = loaiKhaiBao === 'TAM_TRU' && isNewPerson;
+
+  const selectedApartment = useMemo(
+    () => apartments.find((a) => a.maCanHo === selectedMaCanHo) ?? null,
+    [apartments, selectedMaCanHo],
+  );
+
+  const filteredApartments = useMemo(() => {
+    const q = normalizeSearch(roomQuery);
+    if (!q) return apartments;
+    return apartments.filter((a) => {
+      const hay = normalizeSearch(
+        `phong ${a.soCanHo} ${a.maCanHo} tang ${a.tang} ${a.tenChuHo ?? ''} ${a.loaiCanHo ?? ''} ${
+          TRANG_THAI_CAN_HO_LABELS[a.trangThai]
+        }`,
+      );
+      return hay.includes(q);
+    });
+  }, [apartments, roomQuery]);
+
+  const selectableFiltered = useMemo(
+    () => filteredApartments.filter((a) => a.trangThai !== 'NGUNG_SU_DUNG'),
+    [filteredApartments],
+  );
+
+  useEffect(() => {
+    if (!roomDropdownOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (roomPickerRef.current && !roomPickerRef.current.contains(e.target as Node)) {
+        setRoomDropdownOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [roomDropdownOpen]);
+
+  function selectApartment(apt: CanHoResponse) {
+    if (apt.trangThai === 'NGUNG_SU_DUNG') return;
+    const formatted = `Phòng ${apt.soCanHo} (${apt.maCanHo})`;
+    setSelectedMaCanHo(apt.maCanHo);
+    setRoomQuery(formatted);
+    setDiaChiLienQuan(formatted);
+    setRoomDropdownOpen(false);
+  }
+
+  function clearSelectedApartment() {
+    setSelectedMaCanHo('');
+    setRoomQuery('');
+    setDiaChiLienQuan('');
+    setHighlightedIdx(0);
+    setRoomDropdownOpen(true);
+  }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -84,12 +155,40 @@ export function CreateTemporaryResidenceModal({
       return;
     }
 
+    const finalAddress =
+      loaiKhaiBao === 'TAM_TRU' ? (diaChiLienQuan || roomQuery).trim() : diaChiLienQuan.trim();
+
+    if (!finalAddress) {
+      setError(
+        loaiKhaiBao === 'TAM_TRU'
+          ? 'Vui lòng chọn hoặc nhập phòng tạm trú liên quan'
+          : 'Vui lòng nhập địa chỉ nơi đến tạm vắng',
+      );
+      return;
+    }
+
+    let resolvedMaCanHo = loaiKhaiBao === 'TAM_TRU' ? selectedMaCanHo : '';
+    if (loaiKhaiBao === 'TAM_TRU' && !resolvedMaCanHo) {
+      const normalized = normalizeSearch(finalAddress);
+      const exactMatch = apartments.find(
+        (a) =>
+          a.trangThai !== 'NGUNG_SU_DUNG' &&
+          (normalizeSearch(a.maCanHo) === normalized ||
+            normalizeSearch(a.soCanHo) === normalized ||
+            normalizeSearch(`phong ${a.soCanHo}`) === normalized),
+      );
+      if (exactMatch) {
+        resolvedMaCanHo = exactMatch.maCanHo;
+      }
+    }
+
     const payload: TamTruTamVangRequest = {
       loaiKhaiBao,
       ngayBatDau,
       ngayKetThuc,
-      diaChiLienQuan: diaChiLienQuan.trim(),
+      diaChiLienQuan: finalAddress,
       lyDo: lyDo.trim(),
+      ...(resolvedMaCanHo ? { maCanHo: resolvedMaCanHo } : {}),
       ...(useNewPersonForm
         ? {
             hoTen: hoTen.trim(),
@@ -160,7 +259,17 @@ export function CreateTemporaryResidenceModal({
                 onChange={(e) => {
                   const val = e.target.value as LoaiKhaiBao;
                   setLoaiKhaiBao(val);
-                  if (val === 'TAM_VANG') setIsNewPerson(false);
+                  if (val === 'TAM_VANG') {
+                    setIsNewPerson(false);
+                    setSelectedMaCanHo('');
+                    setRoomQuery('');
+                    setRoomDropdownOpen(false);
+                    setDiaChiLienQuan('');
+                  } else {
+                    setDiaChiLienQuan('');
+                    setRoomQuery('');
+                    setSelectedMaCanHo('');
+                  }
                 }}
                 className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
               >
@@ -321,18 +430,174 @@ export function CreateTemporaryResidenceModal({
                 ? 'Địa chỉ tạm trú / Phòng liên quan *'
                 : 'Địa chỉ nơi đến tạm vắng *'}
             </label>
-            <input
-              type="text"
-              required
-              value={diaChiLienQuan}
-              onChange={(e) => setDiaChiLienQuan(e.target.value)}
-              placeholder={
-                loaiKhaiBao === 'TAM_TRU'
-                  ? 'VD: Phòng 101 BlueMoon (thường trú tại Nam Định)'
-                  : 'VD: Quận 1, TP. Hồ Chí Minh'
-              }
-              className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
-            />
+
+            {loaiKhaiBao === 'TAM_TRU' ? (
+              <div ref={roomPickerRef} className="relative">
+                <div className="relative flex items-center">
+                  <svg
+                    className="pointer-events-none absolute left-3 h-4 w-4 text-[#78716C]"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"
+                    />
+                  </svg>
+                  <input
+                    type="text"
+                    required
+                    value={roomQuery}
+                    onFocus={() => {
+                      setRoomDropdownOpen(true);
+                      setHighlightedIdx(0);
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRoomQuery(val);
+                      setDiaChiLienQuan(val);
+                      setSelectedMaCanHo('');
+                      setRoomDropdownOpen(true);
+                      setHighlightedIdx(0);
+                    }}
+                    onKeyDown={(e) => {
+                      if (!roomDropdownOpen) return;
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setHighlightedIdx((prev) =>
+                          selectableFiltered.length === 0
+                            ? 0
+                            : (prev + 1) % selectableFiltered.length,
+                        );
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setHighlightedIdx((prev) =>
+                          selectableFiltered.length === 0
+                            ? 0
+                            : (prev - 1 + selectableFiltered.length) % selectableFiltered.length,
+                        );
+                      } else if (e.key === 'Enter' && selectableFiltered[highlightedIdx]) {
+                        e.preventDefault();
+                        selectApartment(selectableFiltered[highlightedIdx]);
+                      } else if (e.key === 'Escape') {
+                        setRoomDropdownOpen(false);
+                      }
+                    }}
+                    placeholder="Gõ số phòng, mã căn, tầng hoặc tên chủ hộ để lọc (VD: 501, 2002)..."
+                    className="w-full rounded-xl border border-[#D8CFC0] bg-white pl-9 pr-9 py-2 text-sm text-[#1C1917] placeholder:text-[#8C8478] focus:border-[#0B3B3C] focus:outline-none focus:ring-2 focus:ring-[#0B3B3C]/15"
+                  />
+                  {roomQuery && (
+                    <button
+                      type="button"
+                      onClick={clearSelectedApartment}
+                      aria-label="Xóa phòng đã chọn"
+                      className="absolute right-2.5 h-6 w-6 rounded-md text-[#78716C] hover:bg-[#F2EDE4] hover:text-[#092E2F] flex items-center justify-center cursor-pointer text-xs"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+
+                {roomDropdownOpen && (
+                  <div className="absolute z-30 mt-1.5 w-full rounded-xl border border-[#D8CFC0] bg-white shadow-lg overflow-hidden">
+                    <div className="px-3 py-1.5 bg-[#F2EDE4] border-b border-[#E2DACB] flex items-center justify-between text-[11px] text-[#57534E]">
+                      <span>Chọn căn hộ tạm trú ({filteredApartments.length} kết quả)</span>
+                      <span className="font-mono text-[10px]">↑↓ chọn · Enter xác nhận</span>
+                    </div>
+                    <div className="max-h-52 overflow-y-auto divide-y divide-[#EFE9DC]">
+                      {filteredApartments.length === 0 ? (
+                        <div className="px-3.5 py-4 text-xs text-[#78716C] text-center">
+                          Không tìm thấy căn hộ khớp &ldquo;{roomQuery}&rdquo;. Bạn vẫn có thể nhập
+                          địa chỉ thủ công.
+                        </div>
+                      ) : (
+                        filteredApartments.map((apt) => {
+                          const disabled = apt.trangThai === 'NGUNG_SU_DUNG';
+                          const isSelected = apt.maCanHo === selectedMaCanHo;
+                          const selectableIdx = selectableFiltered.findIndex(
+                            (x) => x.maCanHo === apt.maCanHo,
+                          );
+                          const isHighlighted = !disabled && selectableIdx === highlightedIdx;
+                          return (
+                            <button
+                              key={apt.maCanHo}
+                              type="button"
+                              disabled={disabled}
+                              onMouseEnter={() => {
+                                if (!disabled && selectableIdx >= 0) {
+                                  setHighlightedIdx(selectableIdx);
+                                }
+                              }}
+                              onClick={() => selectApartment(apt)}
+                              className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs transition-colors ${
+                                disabled
+                                  ? 'bg-[#F8F6F2] text-[#A8A29E] cursor-not-allowed'
+                                  : isSelected
+                                    ? 'bg-[#E6F4EE] text-[#092E2F] cursor-pointer'
+                                    : isHighlighted
+                                      ? 'bg-[#F2EDE4] text-[#092E2F] cursor-pointer'
+                                      : 'bg-white hover:bg-[#F7F3EC] text-[#1C1917] cursor-pointer'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-bold text-[#092E2F]">
+                                    Phòng {apt.soCanHo}
+                                  </span>
+                                  <span className="font-mono text-[11px] text-[#78716C]">
+                                    ({apt.maCanHo} · Tầng {apt.tang})
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-[#57534E] truncate mt-0.5">
+                                  {apt.tenChuHo
+                                    ? `Chủ hộ: ${apt.tenChuHo} (${apt.soNhanKhau} người)`
+                                    : apt.trangThai === 'TRONG'
+                                      ? 'Căn hộ đang trống · sẽ tự chuyển sang Đang ở'
+                                      : apt.loaiCanHo || 'Chưa có hộ đăng ký'}
+                                </div>
+                              </div>
+                              <span
+                                className={`inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                                  TRANG_THAI_CAN_HO_BADGES[apt.trangThai]
+                                }`}
+                              >
+                                {TRANG_THAI_CAN_HO_LABELS[apt.trangThai]}
+                              </span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {selectedApartment && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-[#0B5A48] bg-[#E6F4EE]/70 border border-[#B3DEC9] rounded-lg px-2.5 py-1.5">
+                    <span className="font-semibold">
+                      Đã chọn Phòng {selectedApartment.soCanHo} ({selectedApartment.maCanHo})
+                    </span>
+                    {selectedApartment.trangThai === 'TRONG' && (
+                      <span className="text-[#092E2F]">
+                        · Trạng thái căn hộ sẽ tự động cập nhật từ <strong>Trống</strong> sang{' '}
+                        <strong>Đang ở</strong>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <input
+                type="text"
+                required
+                value={diaChiLienQuan}
+                onChange={(e) => setDiaChiLienQuan(e.target.value)}
+                placeholder="VD: Quận 1, TP. Hồ Chí Minh"
+                className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
+              />
+            )}
           </div>
 
           <div>

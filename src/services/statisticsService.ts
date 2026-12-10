@@ -13,6 +13,8 @@ function buildDebtorQuery(params?: DebtorSearchParams): Record<string, string> {
   const query: Record<string, string> = {};
   if (params?.maDT?.trim()) query.maDT = params.maDT.trim();
   if (params?.keyword?.trim()) query.keyword = params.keyword.trim();
+  if (params?.tuNgay?.trim()) query.tuNgay = params.tuNgay.trim();
+  if (params?.denNgay?.trim()) query.denNgay = params.denNgay.trim();
   return query;
 }
 
@@ -52,6 +54,8 @@ export const statisticsService = {
     if (params?.maDT?.trim()) query.maDT = params.maDT.trim();
     if (params?.maLKT?.trim()) query.maLKT = params.maLKT.trim();
     if (params?.keyword?.trim()) query.keyword = params.keyword.trim();
+    if (params?.tuNgay?.trim()) query.tuNgay = params.tuNgay.trim();
+    if (params?.denNgay?.trim()) query.denNgay = params.denNgay.trim();
 
     const { data } = await axiosClient.get<CampaignDonationResponse[]>(
       '/api/statistics/campaigns/donations',

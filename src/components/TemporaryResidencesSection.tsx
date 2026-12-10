@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { residentService, temporaryResidenceService } from '../services';
+import { apartmentService, residentService, temporaryResidenceService } from '../services';
 import type {
+  CanHoResponse,
   LoaiKhaiBao,
   NhanKhauResponse,
   TamTruTamVangResponse,
@@ -44,6 +45,7 @@ export function TemporaryResidencesSection({ canEdit }: TemporaryResidencesSecti
   const toast = useToast();
   const [records, setRecords] = useState<TamTruTamVangResponse[]>([]);
   const [residents, setResidents] = useState<NhanKhauResponse[]>([]);
+  const [apartments, setApartments] = useState<CanHoResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,12 +65,14 @@ export function TemporaryResidencesSection({ canEdit }: TemporaryResidencesSecti
     setLoading(true);
     setError(null);
     try {
-      const [list, resList] = await Promise.all([
+      const [list, resList, aptList] = await Promise.all([
         temporaryResidenceService.search(),
         residentService.search(),
+        apartmentService.search(),
       ]);
       setRecords(list);
       setResidents(resList);
+      setApartments(aptList);
     } catch (err) {
       const msg = getErrorMessage(err);
       setError(msg);
@@ -444,6 +448,7 @@ export function TemporaryResidencesSection({ canEdit }: TemporaryResidencesSecti
       {createOpen && canEdit && (
         <CreateTemporaryResidenceModal
           residents={residents}
+          apartments={apartments}
           onClose={() => setCreateOpen(false)}
           onCreated={() => {
             setCreateOpen(false);

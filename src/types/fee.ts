@@ -44,6 +44,7 @@ export interface DotThuResponse {
   ngayBatDau: string;
   hanNop: string;
   trangThai: TrangThaiDotThu;
+  coThanhToan?: boolean;
 }
 
 export interface CreatePeriodRequest {
@@ -95,12 +96,25 @@ export interface NoticeLineResponse {
   daThanhToan: number | null;
 }
 
+export interface NoticePaymentItemResponse {
+  maTT: string;
+  ngayNop: string;
+  hinhThucTT: string;
+  soTienGach: number;
+  kyThuDuocTru: string;
+  phamVi: 'KY_NAY' | 'NO_KY_TRUOC';
+  ghiChu: string | null;
+}
+
 export interface NoticeDetailResponse {
   thongBao: NoticeSummaryResponse;
   cacDong: NoticeLineResponse[];
   daNopKyNay?: number;
   conNoKyNay?: number;
   tongNoHienTaiHo?: number;
+  daTraNoCuSauLap?: number;
+  noCuConLaiHienTai?: number;
+  lichSuThu?: NoticePaymentItemResponse[];
 }
 
 export interface NoticeSearchParams {

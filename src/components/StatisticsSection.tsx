@@ -51,6 +51,9 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
   const [tuNgayInput, setTuNgayInput] = useState('');
   const [denNgayInput, setDenNgayInput] = useState('');
   const [appliedRange, setAppliedRange] = useState<{ tuNgay?: string; denNgay?: string }>({});
+  const [activePreset, setActivePreset] = useState<
+    'ALL' | 'THIS_MONTH' | 'LAST_MONTH' | 'THIS_YEAR' | 'CUSTOM'
+  >('ALL');
 
   const [dashboard, setDashboard] = useState<StatisticsDashboardResponse | null>(null);
   const [periods, setPeriods] = useState<DotThuResponse[]>([]);
@@ -101,6 +104,8 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
     try {
       const list = await statisticsService.listDebtors({
         maDT: debtorPeriod || undefined,
+        tuNgay: appliedRange.tuNgay,
+        denNgay: appliedRange.denNgay,
       });
       setDebtors(list);
     } catch (err) {
@@ -108,7 +113,7 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
     } finally {
       setLoadingDebtors(false);
     }
-  }, [debtorPeriod, toast]);
+  }, [debtorPeriod, appliedRange, toast]);
 
   const loadDonations = useCallback(async () => {
     setLoadingDonations(true);
@@ -116,6 +121,8 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
       const list = await statisticsService.listCampaignDonations({
         maDT: selectedCampaign || undefined,
         maLKT: selectedFundType || undefined,
+        tuNgay: appliedRange.tuNgay,
+        denNgay: appliedRange.denNgay,
       });
       setDonations(list);
     } catch (err) {
@@ -123,7 +130,7 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
     } finally {
       setLoadingDonations(false);
     }
-  }, [selectedCampaign, selectedFundType, toast]);
+  }, [selectedCampaign, selectedFundType, appliedRange, toast]);
 
   useEffect(() => {
     void loadDashboard();
@@ -139,6 +146,7 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
 
   function applyPreset(preset: 'ALL' | 'THIS_MONTH' | 'LAST_MONTH' | 'THIS_YEAR') {
     const now = new Date();
+    setActivePreset(preset);
     if (preset === 'ALL') {
       setTuNgayInput('');
       setDenNgayInput('');
@@ -179,6 +187,7 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
       toast.error('Đến ngày phải sau hoặc bằng từ ngày');
       return;
     }
+    setActivePreset(tuNgayInput || denNgayInput ? 'CUSTOM' : 'ALL');
     setAppliedRange({
       tuNgay: tuNgayInput || undefined,
       denNgay: denNgayInput || undefined,
@@ -192,6 +201,8 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
       await statisticsService.exportDebtorsExcel({
         maDT: debtorPeriod || undefined,
         keyword: debtorKeyword.trim() || undefined,
+        tuNgay: appliedRange.tuNgay,
+        denNgay: appliedRange.denNgay,
       });
       toast.success('Đã xuất danh sách hộ còn nợ ra tệp Excel');
     } catch (err) {
@@ -295,7 +306,7 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
   const mandatorySettledRatio =
     tongPhaiThu > 0
       ? Math.min(100, Math.max(0, Math.round(((tongPhaiThu - tongNo) / tongPhaiThu) * 1000) / 10))
-      : 100;
+      : 0;
 
   const hasDateFilter = Boolean(appliedRange.tuNgay || appliedRange.denNgay);
   const todayIso = toIsoDate(new Date());
@@ -385,7 +396,7 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
       <section className="rounded-2xl border border-[#D8CFC0] bg-[#FCFBF8] px-4 sm:px-5 py-3.5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold uppercase tracking-wider text-[#092E2F] mr-1">
-            Kỳ thống kê thực thu:
+            Kỳ thống kê:
           </span>
           {(
             [
@@ -395,14 +406,14 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
               { id: 'THIS_YEAR', label: 'Năm nay' },
             ] as const
           ).map((preset) => {
-            const isAllSelected = preset.id === 'ALL' && !hasDateFilter;
+            const isSelected = activePreset === preset.id;
             return (
               <button
                 key={preset.id}
                 type="button"
                 onClick={() => applyPreset(preset.id)}
                 className={`rounded-full px-3 py-1 text-xs font-medium cursor-pointer transition-colors ${
-                  isAllSelected
+                  isSelected
                     ? 'bg-[#0B3B3C] text-white font-semibold'
                     : 'border border-[#D8CFC0] bg-[#F2EDE4] text-[#44403C] hover:bg-[#E6DFD3]'
                 }`}
@@ -455,12 +466,13 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
       {hasDateFilter && (
         <div className="rounded-xl border border-[#F2D69E] bg-[#FDF4E3] px-4 py-2.5 text-xs text-[#8F6820] flex flex-wrap items-center justify-between gap-2">
           <span>
-            Đang lọc số liệu <strong>thực thu &amp; phiếu thu</strong> theo ngày nộp:{' '}
+            Đang lọc toàn bộ số liệu <strong>thực thu, phát sinh, công nợ &amp; hộ còn nợ</strong>{' '}
+            theo khoảng thời gian:{' '}
             <strong className="font-mono">
               {appliedRange.tuNgay ? formatDate(appliedRange.tuNgay) : 'Đầu kỳ'} →{' '}
               {appliedRange.denNgay ? formatDate(appliedRange.denNgay) : 'Hiện tại'}
             </strong>
-            . Tổng dư nợ phản ánh trạng thái công nợ hiện tại của tòa nhà.
+            .
           </span>
         </div>
       )}
@@ -503,7 +515,9 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
           onClick={() => setActiveTab('debtors')}
           className="text-left rounded-2xl border border-[#F1C4CC] bg-[#FBECEF] p-5 text-[#BE314F] cursor-pointer transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md"
         >
-          <div className="text-xs font-bold text-[#44403C]">Tổng công nợ hiện tại</div>
+          <div className="text-xs font-bold text-[#44403C]">
+            {hasDateFilter ? 'Tổng công nợ (trong kỳ lọc)' : 'Tổng công nợ hiện tại'}
+          </div>
           {loadingDashboard ? (
             <Skeleton className="mt-2 h-8 w-36" />
           ) : (
@@ -519,7 +533,9 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
 
         <div className="rounded-2xl border border-[#C8DAD4] bg-[#EDF2F0] p-5 text-[#092E2F]">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[#44403C]">Tổng phát sinh phí bắt buộc</span>
+            <span className="text-xs font-bold text-[#44403C]">
+              {hasDateFilter ? 'Phát sinh phí bắt buộc (kỳ lọc)' : 'Tổng phát sinh phí bắt buộc'}
+            </span>
             <span className="font-mono text-xs font-bold text-[#0B5A48]">
               {mandatorySettledRatio}% đã thu
             </span>
@@ -651,7 +667,9 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
                     <th className="px-3 py-3.5">Phân loại</th>
                     <th className="px-3 py-3.5 text-right">Tổng phải thu</th>
                     <th className="px-3 py-3.5 text-right">Đã thực thu</th>
-                    <th className="px-3 py-3.5 text-right">Dư nợ hiện tại</th>
+                    <th className="px-3 py-3.5 text-right">
+                      {hasDateFilter ? 'Dư nợ (kỳ lọc)' : 'Dư nợ hiện tại'}
+                    </th>
                     <th className="px-4 py-3.5 w-52">Tỷ trọng / Tiến độ</th>
                   </tr>
                 </thead>
