@@ -11,7 +11,18 @@ public record ReceiptData(
         List<Line> cacDong, List<Gop> dongGop,
         BigDecimal tongPhi, BigDecimal tongGop, BigDecimal soTien, BigDecimal noConLaiSauThu) {
 
-    public record Line(String kyThu, String tenKhoan, BigDecimal soTien) {}
+    public record Line(
+            String kyThu,
+            String tenKhoan,
+            String bienSoXe,
+            String chiTiet,
+            boolean laThuHo,
+            BigDecimal soTien) {
+
+        public Line(String kyThu, String tenKhoan, BigDecimal soTien) {
+            this(kyThu, tenKhoan, null, null, false, soTien);
+        }
+    }
 
     public record Gop(String tenDotThu, BigDecimal soTien) {}
 }

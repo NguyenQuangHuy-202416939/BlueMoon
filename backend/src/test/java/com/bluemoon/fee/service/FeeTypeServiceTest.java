@@ -84,5 +84,15 @@ class FeeTypeServiceTest {
 
         assertThrows(BusinessException.class,
                 () -> service.updatePrice("LKT_DIEN", new BigDecimal("10000")));
+
+        LoaiKhoanThu ngung = new LoaiKhoanThu();
+        ngung.setMaLKT("LKT_OLD");
+        ngung.setLoaiThu("BAT_BUOC");
+        ngung.setCachTinh("THEO_DIEN_TICH");
+        ngung.setTrangThai("NGUNG");
+        when(repo.findById("LKT_OLD")).thenReturn(Optional.of(ngung));
+
+        assertThrows(BusinessException.class,
+                () -> service.updatePrice("LKT_OLD", new BigDecimal("5000")));
     }
 }

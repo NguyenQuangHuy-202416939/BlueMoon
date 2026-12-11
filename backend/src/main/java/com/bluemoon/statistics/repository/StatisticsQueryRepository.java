@@ -86,6 +86,26 @@ public interface StatisticsQueryRepository extends Repository<KhoanPhaiThu, Long
         BigDecimal getTongDaTra();
     }
 
+    interface HouseholdFeeDebtRow {
+        String getMaHGD();
+        String getMaLKT();
+        String getTenLKT();
+        String getCachTinh();
+        Integer getThuTuGachNo();
+        BigDecimal getConNo();
+    }
+
+    interface ParkingLineRow {
+        Long getMaKPT();
+        String getMaDT();
+        String getKyThu();
+        Integer getNam();
+        Integer getThang();
+        String getMaLKT();
+        BigDecimal getThanhTien();
+        BigDecimal getDaThanhToan();
+    }
+
     @Query("""
         SELECT l.maLKT AS maLKT,
                COALESCE(SUM(k.thanhTien), 0) AS tongPhaiThu,
@@ -279,4 +299,71 @@ public interface StatisticsQueryRepository extends Repository<KhoanPhaiThu, Long
                                           @Param("denNgay") LocalDate denNgay,
                                           @Param("maDT") String maDT,
                                           @Param("denLuc") LocalDateTime denLuc);
+
+    /** #29: Chi tiết các khoản bắt buộc còn nợ theo từng hộ (gồm phí dịch vụ, quản lý, gửi xe, thu hộ). */
+    @Query("""
+        SELECT tb.maHGD AS maHGD,
+               l.maLKT AS maLKT,
+               l.tenLKT AS tenLKT,
+               l.cachTinh AS cachTinh,
+               l.thuTuGachNo AS thuTuGachNo,
+               COALESCE(SUM(k.thanhTien - k.daThanhToan), 0) AS conNo
+        FROM KhoanPhaiThu k
+        JOIN k.thongBaoThu tb
+        JOIN tb.dotThu d
+        JOIN k.loaiKhoanThu l
+        WHERE l.loaiThu = 'BAT_BUOC'
+          AND k.thanhTien > k.daThanhToan
+          AND (:maDT IS NULL OR d.maDT = :maDT)
+        GROUP BY tb.maHGD, l.maLKT, l.tenLKT, l.cachTinh, l.thuTuGachNo
+        HAVING SUM(k.thanhTien - k.daThanhToan) > 0
+        ORDER BY tb.maHGD ASC, l.thuTuGachNo ASC, l.maLKT ASC
+    """)
+    List<HouseholdFeeDebtRow> findNoTheoHoVaKhoan(@Param("maDT") String maDT);
+
+    /** #30: Các dòng KhoanPhaiThu phí gửi xe (THEO_PHUONG_TIEN) theo kỳ thu phí tháng. */
+    @Query("""
+        SELECT k.maKPT AS maKPT,
+               d.maDT AS maDT,
+               d.kyThu AS kyThu,
+               d.nam AS nam,
+               d.thang AS thang,
+               l.maLKT AS maLKT,
+               k.thanhTien AS thanhTien,
+               k.daThanhToan AS daThanhToan
+        FROM KhoanPhaiThu k
+        JOIN k.thongBaoThu tb
+        JOIN tb.dotThu d
+        JOIN k.loaiKhoanThu l
+        WHERE d.loaiDot = 'THU_PHI_THANG'
+          AND l.loaiThu = 'BAT_BUOC'
+          AND l.cachTinh = 'THEO_PHUONG_TIEN'
+          AND (:tuNgay IS NULL OR d.hanNop >= :tuNgay)
+          AND (:denNgay IS NULL OR d.ngayBatDau <= :denNgay)
+        ORDER BY d.nam DESC, d.thang DESC, k.maKPT ASC
+    """)
+    List<ParkingLineRow> findParkingLinesInPeriodRange(@Param("tuNgay") LocalDate tuNgay,
+                                                       @Param("denNgay") LocalDate denNgay);
+
+    @Query("""
+        SELECT ct.id.maKPT AS maKPT,
+               COALESCE(SUM(ct.soTienTra), 0) AS tongDaTra
+        FROM ChiTietThanhToan ct, ThanhToan tt, KhoanPhaiThu k
+        JOIN k.thongBaoThu tb
+        JOIN tb.dotThu d
+        JOIN k.loaiKhoanThu l
+        WHERE ct.id.maTT = tt.maTT
+          AND ct.id.maKPT = k.maKPT
+          AND d.loaiDot = 'THU_PHI_THANG'
+          AND l.loaiThu = 'BAT_BUOC'
+          AND l.cachTinh = 'THEO_PHUONG_TIEN'
+          AND tt.trangThai = 'HIEU_LUC'
+          AND tt.ngayNop < :denLuc
+          AND (:tuNgay IS NULL OR d.hanNop >= :tuNgay)
+          AND (:denNgay IS NULL OR d.ngayBatDau <= :denNgay)
+        GROUP BY ct.id.maKPT
+    """)
+    List<PaidByKptRow> sumParkingPaidByKptBefore(@Param("tuNgay") LocalDate tuNgay,
+                                                 @Param("denNgay") LocalDate denNgay,
+                                                 @Param("denLuc") LocalDateTime denLuc);
 }

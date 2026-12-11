@@ -9,6 +9,8 @@ import com.bluemoon.resident.dto.NhanKhauRequest;
 import com.bluemoon.resident.dto.NhanKhauResponse;
 import com.bluemoon.resident.entity.*;
 import com.bluemoon.resident.repository.*;
+import com.bluemoon.vehicle.entity.PhuongTien;
+import com.bluemoon.vehicle.repository.PhuongTienRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -32,6 +34,7 @@ class CuDanServiceTest {
     private ThanhVienBQTRepository thanhVienBQTRepository;
     private CanHoService canHoService;
     private CanHoRepository canHoRepository;
+    private PhuongTienRepository phuongTienRepository;
     private CuDanService service;
 
     private ThanhVienBQT canBo;
@@ -46,6 +49,8 @@ class CuDanServiceTest {
         thanhVienBQTRepository = mock(ThanhVienBQTRepository.class);
         canHoService = mock(CanHoService.class);
         canHoRepository = mock(CanHoRepository.class);
+        phuongTienRepository = mock(PhuongTienRepository.class);
+        when(phuongTienRepository.findByMaHGDAndTrangThai(any(), any())).thenReturn(List.of());
 
         service = new CuDanService(
                 nhanKhauRepository,
@@ -54,7 +59,8 @@ class CuDanServiceTest {
                 bienDongRepository,
                 thanhVienBQTRepository,
                 canHoService,
-                canHoRepository
+                canHoRepository,
+                phuongTienRepository
         );
 
         canBo = new ThanhVienBQT();
@@ -225,6 +231,42 @@ class CuDanServiceTest {
         verify(hoGiaDinhRepository).save(hgd);
         verify(canHoRepository).save(canHo);
         verify(bienDongRepository, times(1)).save(any(BienDongNhanKhau.class));
+    }
+
+    @Test
+    void chuyenDiNguoiCuoiCungTuDongNgungGuiPhuongTienDangGui() {
+        NhanKhau nk = createNhanKhau("CD001", "Nguyễn Văn A");
+        HoGiaDinh hgd = createHoGiaDinh("HGD001", canHo, "Hộ ông/bà Nguyễn Văn A");
+        NhanKhauHoGiaDinh activeLink = createLink(hgd, nk, "Chủ hộ", true, LocalDate.of(2025, 1, 1));
+        LocalDate ngayDi = LocalDate.of(2026, 12, 5);
+
+        PhuongTien xe = new PhuongTien();
+        xe.setMaPhuongTien("PT001");
+        xe.setMaHGD("HGD001");
+        xe.setBienSoXe("30A-123.45");
+        xe.setLoaiXe("O_TO");
+        xe.setTrangThai("DANG_GUI");
+        xe.setNgayBatDauGui(LocalDate.of(2025, 2, 1));
+
+        when(nhanKhauRepository.findById("CD001")).thenReturn(Optional.of(nk));
+        when(nhanKhauHoGiaDinhRepository.findFirstByNhanKhau_MaCuDanAndNgayRoiHoIsNull("CD001"))
+                .thenReturn(Optional.of(activeLink));
+        when(nhanKhauHoGiaDinhRepository.findByHoGiaDinh_MaHGDAndNgayRoiHoIsNull("HGD001"))
+                .thenReturn(List.of(activeLink))
+                .thenReturn(List.of());
+        when(phuongTienRepository.findByMaHGDAndTrangThai("HGD001", "DANG_GUI"))
+                .thenReturn(List.of(xe));
+
+        BienDongRequest req = new BienDongRequest(
+                "CD001", "CHUYEN_DI", ngayDi,
+                null, null, null, "Đà Nẵng", "Chuyển đi cả hộ"
+        );
+
+        service.recordMovement("quanly_cu", req);
+
+        assertEquals("NGUNG_GUI", xe.getTrangThai());
+        assertEquals(ngayDi, xe.getNgayKetThucGui());
+        verify(phuongTienRepository).saveAll(List.of(xe));
     }
 
     @Test

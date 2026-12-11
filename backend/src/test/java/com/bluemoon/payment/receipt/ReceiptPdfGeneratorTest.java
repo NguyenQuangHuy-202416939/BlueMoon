@@ -44,4 +44,25 @@ class ReceiptPdfGeneratorTest {
     void dinhDangTien() {
         assertEquals("1.100.000 đ", ReceiptPdfGenerator.tien(bd("1100000.00")));
     }
+
+    @Test
+    void phieuCoPhiXeVaThuHo_hienThiBienSoVaTenDichVu() {
+        ReceiptData.Line xeMay = new ReceiptData.Line("12/2026", "Phí gửi xe máy", "29B1-123.45", null, false, bd("70000"));
+        ReceiptData.Line dien = new ReceiptData.Line("12/2026", "Tiền điện thu hộ", null, "140 kWh", true, bd("350000"));
+        ReceiptData.Line internet = new ReceiptData.Line("12/2026", "Internet", null, null, true, bd("220000"));
+
+        assertEquals("Phí gửi xe máy - BS: 29B1-123.45", ReceiptPdfGenerator.formatLineLabel(xeMay));
+        assertEquals("Tiền điện thu hộ - 140 kWh", ReceiptPdfGenerator.formatLineLabel(dien));
+        assertEquals("Internet (Thu hộ)", ReceiptPdfGenerator.formatLineLabel(internet));
+
+        ReceiptData d = new ReceiptData("TT20261211_01", LocalDateTime.of(2026, 12, 11, 16, 0), "CHUYEN_KHOAN",
+                null, "Trần Thị Lan", "HGD001", "Hộ ông Phạm Tuấn Hiếu", "501",
+                "Phạm Tuấn Hiếu", "0912345671",
+                List.of(xeMay, dien, internet), List.of(),
+                bd("640000"), BigDecimal.ZERO, bd("640000"), BigDecimal.ZERO);
+
+        byte[] pdf = ReceiptPdfGenerator.generate(d);
+        assertTrue(pdf.length > 1000);
+        assertEquals("%PDF", new String(pdf, 0, 4, StandardCharsets.US_ASCII));
+    }
 }

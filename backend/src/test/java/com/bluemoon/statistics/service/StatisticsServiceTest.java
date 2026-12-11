@@ -15,9 +15,12 @@ import com.bluemoon.resident.entity.NhanKhauHoGiaDinh;
 import com.bluemoon.resident.repository.HoGiaDinhRepository;
 import com.bluemoon.resident.repository.NhanKhauHoGiaDinhRepository;
 import com.bluemoon.statistics.dto.DebtorHouseholdResponse;
+import com.bluemoon.statistics.dto.ParkingStatsResponse;
 import com.bluemoon.statistics.dto.StatisticsDashboardResponse;
 import com.bluemoon.statistics.repository.StatisticsQueryRepository;
 import com.bluemoon.statistics.repository.StatisticsQueryRepository.*;
+import com.bluemoon.vehicle.entity.PhuongTien;
+import com.bluemoon.vehicle.repository.PhuongTienRepository;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
@@ -41,22 +44,28 @@ class StatisticsServiceTest {
     private final HoGiaDinhRepository hoRepo = mock(HoGiaDinhRepository.class);
     private final NhanKhauHoGiaDinhRepository nkhgdRepo = mock(NhanKhauHoGiaDinhRepository.class);
     private final ThanhVienBQTRepository tvRepo = mock(ThanhVienBQTRepository.class);
+    private final PhuongTienRepository ptRepo = mock(PhuongTienRepository.class);
 
     private final StatisticsService service = new StatisticsService(
-            queryRepo, lktRepo, dotRepo, hoRepo, nkhgdRepo, tvRepo);
+            queryRepo, lktRepo, dotRepo, hoRepo, nkhgdRepo, tvRepo, ptRepo);
 
     private static BigDecimal bd(String v) {
         return new BigDecimal(v);
     }
 
-    private static LoaiKhoanThu loai(String ma, String ten, String loaiThu, String trangThai, Integer thuTu) {
+    private static LoaiKhoanThu loai(String ma, String ten, String loaiThu, String cachTinh, String trangThai, Integer thuTu) {
         LoaiKhoanThu l = new LoaiKhoanThu();
         l.setMaLKT(ma);
         l.setTenLKT(ten);
         l.setLoaiThu(loaiThu);
+        l.setCachTinh(cachTinh);
         l.setTrangThai(trangThai);
         l.setThuTuGachNo(thuTu);
         return l;
+    }
+
+    private static LoaiKhoanThu loai(String ma, String ten, String loaiThu, String trangThai, Integer thuTu) {
+        return loai(ma, ten, loaiThu, "TU_NGUYEN".equals(loaiThu) ? "TU_NGUYEN" : "THEO_DIEN_TICH", trangThai, thuTu);
     }
 
     private static HouseholdPeriodDebtRow debtRow(String maHGD, String maDT, String kyThu,
@@ -221,6 +230,24 @@ class StatisticsServiceTest {
                 debtRow("HGD002", "DT202611", "11/2026", 2026, 11, LocalDate.of(2026, 11, 20), 3, "1430000"),
                 debtRow("HGD004", "DT202611", "11/2026", 2026, 11, LocalDate.of(2026, 11, 20), 4, "2800000")
         ));
+        when(queryRepo.findNoTheoHoVaKhoan(null)).thenReturn(List.of(
+                new HouseholdFeeDebtRow() {
+                    @Override public String getMaHGD() { return "HGD002"; }
+                    @Override public String getMaLKT() { return "LKT_XEMAY"; }
+                    @Override public String getTenLKT() { return "Phí gửi xe máy"; }
+                    @Override public String getCachTinh() { return "THEO_PHUONG_TIEN"; }
+                    @Override public Integer getThuTuGachNo() { return 3; }
+                    @Override public BigDecimal getConNo() { return bd("140000"); }
+                },
+                new HouseholdFeeDebtRow() {
+                    @Override public String getMaHGD() { return "HGD002"; }
+                    @Override public String getMaLKT() { return "LKT_DIEN"; }
+                    @Override public String getTenLKT() { return "Tiền điện thu hộ"; }
+                    @Override public String getCachTinh() { return "THU_HO"; }
+                    @Override public Integer getThuTuGachNo() { return 5; }
+                    @Override public BigDecimal getConNo() { return bd("350000"); }
+                }
+        ));
 
         CanHo ch502 = new CanHo();
         ch502.setMaCanHo("CH0502");
@@ -262,26 +289,36 @@ class StatisticsServiceTest {
         assertEquals(LocalDate.of(2026, 10, 20), all.get(0).hanNopCuNhat());
         assertEquals(0, bd("1860000").compareTo(all.get(0).tongNo()));
         assertEquals("kimthu_vu@yahoo.com", all.get(0).emailChuHo());
+        assertEquals(2, all.get(0).chiTietKhoanNo().size());
+        assertTrue(all.get(0).cacKhoanNo().contains("Phí gửi xe máy"));
+        assertTrue(all.get(0).cacKhoanNo().contains("Tiền điện thu hộ"));
 
         // Tìm không dấu "kim thu" chỉ khớp HGD002
         List<DebtorHouseholdResponse> filtered = service.findDebtors(null, "kim thu");
         assertEquals(1, filtered.size());
         assertEquals("HGD002", filtered.get(0).maHGD());
 
+        // Tìm theo tên khoản nợ "dien thu ho" -> khớp HGD002
+        List<DebtorHouseholdResponse> byFee = service.findDebtors(null, "dien thu ho");
+        assertEquals(1, byFee.size());
+        assertEquals("HGD002", byFee.get(0).maHGD());
+
         byte[] excel = service.exportDebtorsExcel(null, null);
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(excel))) {
             Sheet sheet = wb.getSheetAt(0);
             assertEquals("Hộ còn nợ", sheet.getSheetName());
             assertEquals("Email", sheet.getRow(0).getCell(7).getStringCellValue());
-            assertEquals("Tổng tiền còn nợ (VNĐ)", sheet.getRow(0).getCell(13).getStringCellValue());
+            assertEquals("Các khoản còn nợ", sheet.getRow(0).getCell(12).getStringCellValue());
+            assertEquals("Tổng tiền còn nợ (VNĐ)", sheet.getRow(0).getCell(14).getStringCellValue());
             assertEquals(2, sheet.getLastRowNum());
             assertEquals("HGD002", sheet.getRow(1).getCell(1).getStringCellValue());
             assertEquals("kimthu_vu@yahoo.com", sheet.getRow(1).getCell(7).getStringCellValue());
             assertEquals("Đang ở", sheet.getRow(1).getCell(8).getStringCellValue());
-            assertEquals("20/10/2026", sheet.getRow(1).getCell(12).getStringCellValue());
-            assertEquals(1860000.0, sheet.getRow(1).getCell(13).getNumericCellValue(), 0.01);
+            assertTrue(sheet.getRow(1).getCell(12).getStringCellValue().contains("Tiền điện thu hộ"));
+            assertEquals("20/10/2026", sheet.getRow(1).getCell(13).getStringCellValue());
+            assertEquals(1860000.0, sheet.getRow(1).getCell(14).getNumericCellValue(), 0.01);
             assertEquals("Đã chuyển đi", sheet.getRow(2).getCell(8).getStringCellValue());
-            assertEquals(2800000.0, sheet.getRow(2).getCell(13).getNumericCellValue(), 0.01);
+            assertEquals(2800000.0, sheet.getRow(2).getCell(14).getNumericCellValue(), 0.01);
         }
     }
 
@@ -408,5 +445,126 @@ class StatisticsServiceTest {
         assertEquals(1, res.theoKy().size());
         assertEquals("DT202610", res.theoKy().get(0).maDT());
         assertEquals(0, bd("300000").compareTo(res.theoKy().get(0).tongConNo()));
+    }
+
+    @Test
+    void dashboard_tachRiengDoanhThuBqtVaTienThuHo() {
+        LoaiKhoanThu dv = loai("LKT_DV", "Phí dịch vụ", "BAT_BUOC", "THEO_DIEN_TICH", "HOAT_DONG", 1);
+        LoaiKhoanThu xm = loai("LKT_XEMAY", "Phí gửi xe máy", "BAT_BUOC", "THEO_PHUONG_TIEN", "HOAT_DONG", 3);
+        LoaiKhoanThu dien = loai("LKT_DIEN", "Tiền điện thu hộ", "BAT_BUOC", "THU_HO", "HOAT_DONG", 5);
+        when(lktRepo.findAllByOrderByMaLKTAsc()).thenReturn(List.of(dv, xm, dien));
+
+        when(queryRepo.sumPhaiThuVaNoTheoKhoan()).thenReturn(List.of(
+                new FeeReceivableRow() {
+                    @Override public String getMaLKT() { return "LKT_DV"; }
+                    @Override public BigDecimal getTongPhaiThu() { return bd("655000"); }
+                    @Override public BigDecimal getTongConNo() { return BigDecimal.ZERO; }
+                },
+                new FeeReceivableRow() {
+                    @Override public String getMaLKT() { return "LKT_XEMAY"; }
+                    @Override public BigDecimal getTongPhaiThu() { return bd("70000"); }
+                    @Override public BigDecimal getTongConNo() { return BigDecimal.ZERO; }
+                },
+                new FeeReceivableRow() {
+                    @Override public String getMaLKT() { return "LKT_DIEN"; }
+                    @Override public BigDecimal getTongPhaiThu() { return bd("350000"); }
+                    @Override public BigDecimal getTongConNo() { return bd("150000"); }
+                }
+        ));
+        when(queryRepo.sumDaThuPhiTheoKhoan(any(), any())).thenReturn(List.of(
+                new FeeCollectedRow() {
+                    @Override public String getMaLKT() { return "LKT_DV"; }
+                    @Override public BigDecimal getTongDaThu() { return bd("655000"); }
+                },
+                new FeeCollectedRow() {
+                    @Override public String getMaLKT() { return "LKT_XEMAY"; }
+                    @Override public BigDecimal getTongDaThu() { return bd("70000"); }
+                },
+                new FeeCollectedRow() {
+                    @Override public String getMaLKT() { return "LKT_DIEN"; }
+                    @Override public BigDecimal getTongDaThu() { return bd("200000"); }
+                }
+        ));
+        when(dotRepo.findByLoaiDotOrderByNgayBatDauDesc("DONG_GOP")).thenReturn(List.of());
+        when(queryRepo.sumDongGopTheoDot(any(), any())).thenReturn(List.of());
+        when(queryRepo.findNoTheoHoVaKy(null)).thenReturn(List.of());
+        when(dotRepo.findByLoaiDotOrderByNamDescThangDesc("THU_PHI_THANG")).thenReturn(List.of());
+        when(queryRepo.sumTheoKyThuPhi()).thenReturn(List.of());
+        when(queryRepo.countPhieuThu(any(), any())).thenReturn(1L);
+        when(hoRepo.findAllDangOWithCanHo()).thenReturn(List.of(new HoGiaDinh()));
+        when(queryRepo.findRecentPayments(any(), any(), any())).thenReturn(List.of());
+
+        StatisticsDashboardResponse res = service.getDashboard(null, null);
+
+        // Doanh thu BQT = 655.000 + 70.000 = 725.000 (tách khỏi tiền điện thu hộ 200.000)
+        assertEquals(0, bd("725000").compareTo(res.tongDoanhThuBQT()));
+        assertEquals(0, bd("200000").compareTo(res.tongThuHo()));
+        assertEquals(0, bd("925000").compareTo(res.tongThuPhiBatBuoc()));
+        assertEquals(0, bd("725000").compareTo(res.tongPhaiThuBQT()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(res.tongNoBQT()));
+        assertEquals(0, bd("350000").compareTo(res.tongPhaiThuHo()));
+        assertEquals(0, bd("150000").compareTo(res.tongNoThuHo()));
+        assertEquals("THU_HO", res.thuTheoKhoan().get(2).nhomKhoanThu());
+    }
+
+    @Test
+    void parkingStats_demSoXeDangGuiVaDoanhThuGuiXeTheoThang() {
+        PhuongTien xm = new PhuongTien();
+        xm.setMaPhuongTien("PT001");
+        xm.setMaHGD("HGD001");
+        xm.setLoaiXe("XE_MAY");
+        xm.setTrangThai("DANG_GUI");
+
+        PhuongTien oto = new PhuongTien();
+        oto.setMaPhuongTien("PT002");
+        oto.setMaHGD("HGD001");
+        oto.setLoaiXe("O_TO");
+        oto.setTrangThai("DANG_GUI");
+
+        PhuongTien stopped = new PhuongTien();
+        stopped.setMaPhuongTien("PT003");
+        stopped.setMaHGD("HGD002");
+        stopped.setLoaiXe("XE_MAY");
+        stopped.setTrangThai("NGUNG_GUI");
+
+        when(ptRepo.findAll()).thenReturn(List.of(xm, oto, stopped));
+        when(queryRepo.findParkingLinesInPeriodRange(null, null)).thenReturn(List.of(
+                new ParkingLineRow() {
+                    @Override public Long getMaKPT() { return 1L; }
+                    @Override public String getMaDT() { return "DT202612"; }
+                    @Override public String getKyThu() { return "12/2026"; }
+                    @Override public Integer getNam() { return 2026; }
+                    @Override public Integer getThang() { return 12; }
+                    @Override public String getMaLKT() { return "LKT_XEMAY"; }
+                    @Override public BigDecimal getThanhTien() { return bd("70000"); }
+                    @Override public BigDecimal getDaThanhToan() { return bd("70000"); }
+                },
+                new ParkingLineRow() {
+                    @Override public Long getMaKPT() { return 2L; }
+                    @Override public String getMaDT() { return "DT202612"; }
+                    @Override public String getKyThu() { return "12/2026"; }
+                    @Override public Integer getNam() { return 2026; }
+                    @Override public Integer getThang() { return 12; }
+                    @Override public String getMaLKT() { return "LKT_OTO"; }
+                    @Override public BigDecimal getThanhTien() { return bd("1200000"); }
+                    @Override public BigDecimal getDaThanhToan() { return bd("600000"); }
+                }
+        ));
+
+        ParkingStatsResponse stats = service.getParkingStats(null, null);
+
+        assertEquals(2L, stats.tongXeDangGui());
+        assertEquals(1L, stats.soXeMayDangGui());
+        assertEquals(1L, stats.soOToDangGui());
+        assertEquals(1L, stats.soXeNgungGui());
+        assertEquals(1L, stats.soHoCoXeDangGui());
+        assertEquals(0, bd("1270000").compareTo(stats.tongPhaiThuGuiXe()));
+        assertEquals(0, bd("670000").compareTo(stats.tongDoanhThuGuiXe()));
+        assertEquals(0, bd("600000").compareTo(stats.tongConNoGuiXe()));
+        assertEquals(1, stats.theoThang().size());
+        assertEquals(1L, stats.theoThang().get(0).soXeMayTinhPhi());
+        assertEquals(1L, stats.theoThang().get(0).soOToTinhPhi());
+        assertEquals(0, bd("70000").compareTo(stats.theoThang().get(0).doanhThuXeMay()));
+        assertEquals(0, bd("600000").compareTo(stats.theoThang().get(0).doanhThuOTo()));
     }
 }
