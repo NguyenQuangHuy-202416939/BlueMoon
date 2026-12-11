@@ -10,6 +10,7 @@ import { OverviewSection } from './components/OverviewSection';
 import { ProfileSection } from './components/ProfileSection';
 import { ResidentsSection } from './components/ResidentsSection';
 import { TemporaryResidencesSection } from './components/TemporaryResidencesSection';
+import { VehiclesSection } from './components/VehiclesSection';
 import { CreateAccountModal, TempPasswordModal } from './components/modals/AccountModals';
 import { authService, meService } from './services';
 import type { LoginResponse, MeResponse } from './types/account';
@@ -97,7 +98,8 @@ export function App() {
     (activeSection === 'accounts' && user.vaiTro !== 'ADMIN') ||
     ((activeSection === 'apartments' ||
       activeSection === 'residents' ||
-      activeSection === 'temporary-residences') &&
+      activeSection === 'temporary-residences' ||
+      activeSection === 'vehicles') &&
       !canViewResidentModules) ||
     ((activeSection === 'fees' ||
       activeSection === 'payments' ||
@@ -134,6 +136,9 @@ export function App() {
         )}
         {effectiveSection === 'temporary-residences' && canViewResidentModules && (
           <TemporaryResidencesSection canEdit={canEditResidentModules} />
+        )}
+        {effectiveSection === 'vehicles' && canViewResidentModules && (
+          <VehiclesSection canEdit={canEditResidentModules} />
         )}
         {effectiveSection === 'fees' && canViewFeeModules && (
           <FeesSection canEdit={canEditFeeModules} />

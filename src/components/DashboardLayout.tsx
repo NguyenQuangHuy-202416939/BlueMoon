@@ -9,6 +9,7 @@ export type NavSection =
   | 'apartments'
   | 'residents'
   | 'temporary-residences'
+  | 'vehicles'
   | 'fees'
   | 'payments'
   | 'statistics'
@@ -39,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Tạm trú / Tạm vắng',
     roles: ['QUAN_LY_DAN_CU', 'TRUONG_BQT'],
   },
+  { id: 'vehicles', label: 'Phương tiện', roles: ['QUAN_LY_DAN_CU', 'TRUONG_BQT'] },
   { id: 'fees', label: 'Khoản thu & Thông báo', roles: ['KE_TOAN', 'TRUONG_BQT'] },
   { id: 'payments', label: 'Thu tiền & Công nợ', roles: ['KE_TOAN', 'TRUONG_BQT'] },
   { id: 'statistics', label: 'Thống kê', roles: ['KE_TOAN', 'TRUONG_BQT'] },
