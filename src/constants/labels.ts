@@ -11,6 +11,7 @@ import type {
   TrangThaiKhoanThu,
   TrangThaiThongBao,
 } from '../types/fee';
+import type { NhomKhoanThu } from '../types/statistics';
 
 export const VAI_TRO_LABELS: Record<VaiTro, string> = {
   ADMIN: 'Quản trị viên (Admin)',
@@ -186,4 +187,16 @@ export const HINH_THUC_TT_LABELS: Record<HinhThucThanhToan, string> = {
 export const TRANG_THAI_HO_LABELS: Record<string, string> = {
   DANG_O: 'Đang ở',
   DA_CHUYEN_DI: 'Đã chuyển đi',
+};
+
+export const NHOM_KHOAN_THU_LABELS: Record<NhomKhoanThu, string> = {
+  DOANH_THU_BQT: 'Doanh thu BQT',
+  THU_HO: 'Thu hộ dịch vụ',
+  TU_NGUYEN: 'Quỹ tự nguyện',
+};
+
+export const NHOM_KHOAN_THU_BADGES: Record<NhomKhoanThu, string> = {
+  DOANH_THU_BQT: 'bg-[#E6F4EE] text-[#0B5A48] border-[#B3DEC9]',
+  THU_HO: 'bg-[#EBF0F8] text-[#1E3A6D] border-[#C5D3EB]',
+  TU_NGUYEN: 'bg-[#FDF4E3] text-[#8F6820] border-[#F2D69E]',
 };

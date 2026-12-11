@@ -7,6 +7,7 @@ import {
   residentService,
   statisticsService,
   temporaryResidenceService,
+  vehicleService,
 } from '../services';
 import type { AccountResponse, MeResponse, VaiTro } from '../types/account';
 import type {
@@ -14,6 +15,7 @@ import type {
   NhanKhauResponse,
   TamTruTamVangResponse,
 } from '../types/resident';
+import type { PhuongTienResponse } from '../types/vehicle';
 import type {
   DotThuResponse,
   HouseholdDebtSummary,
@@ -90,6 +92,7 @@ export function OverviewSection({
     apartments: CanHoResponse[];
     residents: NhanKhauResponse[];
     tempResidences: TamTruTamVangResponse[];
+    vehicles: PhuongTienResponse[];
   } | null>(null);
   const [loadingResidentStats, setLoadingResidentStats] = useState(false);
 
@@ -97,12 +100,13 @@ export function OverviewSection({
     if (!canViewResidentModules) return;
     setLoadingResidentStats(true);
     try {
-      const [apartments, residents, tempResidences] = await Promise.all([
+      const [apartments, residents, tempResidences, vehicles] = await Promise.all([
         apartmentService.search(),
         residentService.search(),
         temporaryResidenceService.search(),
+        vehicleService.search().catch(() => [] as PhuongTienResponse[]),
       ]);
-      setResidentStats({ apartments, residents, tempResidences });
+      setResidentStats({ apartments, residents, tempResidences, vehicles });
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -247,11 +251,12 @@ export function OverviewSection({
     const apartments = residentStats?.apartments ?? [];
     const residents = residentStats?.residents ?? [];
     const tempResidences = residentStats?.tempResidences ?? [];
-
+    const vehicles = residentStats?.vehicles ?? [];
     const totalApartments = apartments.length;
     const occupiedApartments = apartments.filter((a) => a.trangThai === 'DANG_O').length;
     const activeResidents = residents.filter((r) => Boolean(r.maCanHo)).length;
     const activeTemp = tempResidences.filter((t) => t.trangThai === 'HIEU_LUC').length;
+    const activeVehicles = vehicles.filter((v) => v.trangThai === 'DANG_GUI').length;
     const activeFeeTypes = (feeStats?.feeTypes ?? []).filter((f) => f.trangThai === 'HOAT_DONG').length;
     const openCampaigns = (feeStats?.campaigns ?? []).filter((c) => c.trangThai !== 'DA_KHOA').length;
     const debtorHouseholds =
@@ -451,8 +456,8 @@ export function OverviewSection({
                 </h3>
                 <p className="text-xs text-[#57534E] mt-0.5">
                   {user.vaiTro === 'QUAN_LY_DAN_CU'
-                    ? 'Toàn quyền cập nhật căn hộ, nhân khẩu, biến động và tạm trú/tạm vắng'
-                    : 'Chế độ giám sát (chỉ xem) toàn bộ dữ liệu căn hộ và cư dân'}
+                    ? 'Toàn quyền cập nhật căn hộ, nhân khẩu, biến động, tạm trú/tạm vắng và phương tiện gửi xe'
+                    : 'Chế độ giám sát (chỉ xem) toàn bộ dữ liệu căn hộ, cư dân và phương tiện'}
                 </p>
               </div>
               <button
@@ -561,6 +566,13 @@ export function OverviewSection({
                   className="rounded-xl border border-[#D8CFC0] bg-white hover:bg-[#F2EDE4] px-4 py-2 text-xs sm:text-sm font-semibold text-[#092E2F] cursor-pointer transition-colors"
                 >
                   Mở Tạm trú / Tạm vắng →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('vehicles')}
+                  className="rounded-xl border border-[#C9A25B] bg-[#FDF4E3] hover:bg-[#C9A25B] px-4 py-2 text-xs sm:text-sm font-semibold text-[#092E2F] cursor-pointer transition-colors"
+                >
+                  Mở Phương tiện ({activeVehicles} đang gửi) →
                 </button>
               </div>
             </div>

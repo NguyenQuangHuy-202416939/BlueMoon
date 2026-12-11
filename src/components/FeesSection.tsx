@@ -59,6 +59,7 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
 
   const [noticeKeyword, setNoticeKeyword] = useState('');
   const [noticeMaDT, setNoticeMaDT] = useState('');
+  const [utilityMaDT, setUtilityMaDT] = useState('');
   const [noticeStatus, setNoticeStatus] = useState<NoticeStatusFilter>('');
   const [pageIndex, setPageIndex] = useState(0);
 
@@ -747,6 +748,16 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
                             >
                               Xem TB
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUtilityMaDT(p.maDT);
+                                setActiveTab('utilities');
+                              }}
+                              className="rounded-lg border border-[#C5D3EB] bg-[#EBF0F8] px-2.5 py-1.5 text-xs font-medium text-[#1E3A6D] hover:bg-[#1E3A6D] hover:text-white cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              Thu hộ
+                            </button>
                             {canEdit && (
                               <>
                                 {!isLocked && (
@@ -808,7 +819,7 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
         <UtilityBillingPanel
           canEdit={canEdit}
           periods={createdPeriods}
-          initialMaDT={noticeMaDT || undefined}
+          initialMaDT={utilityMaDT || noticeMaDT || undefined}
           onNoticesUpdated={() => {
             void loadBaseData();
             void loadNotices();
@@ -908,6 +919,7 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
                       {canEdit && (
                         <td className="px-4 py-3.5 text-right whitespace-nowrap">
                           {ft.loaiThu === 'BAT_BUOC' &&
+                          ft.trangThai === 'HOAT_DONG' &&
                           ft.cachTinh !== 'THU_HO' &&
                           ft.cachTinh !== 'THEO_CHI_SO' ? (
                             <button
@@ -919,7 +931,11 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
                             </button>
                           ) : (
                             <span className="text-xs text-[#78716C]">
-                              {ft.loaiThu === 'BAT_BUOC' ? 'Không cố định' : '—'}
+                              {ft.trangThai === 'NGUNG'
+                                ? 'Đã ngừng'
+                                : ft.loaiThu === 'BAT_BUOC'
+                                  ? 'Không cố định'
+                                  : '—'}
                             </span>
                           )}
                         </td>

@@ -16,6 +16,16 @@ interface PaymentsSectionProps {
 type DebtFilter = 'ALL' | 'IN_DEBT' | 'PAID';
 type QuickTool = 'none' | 'old-household' | 'receipt-pdf';
 
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
 export function PaymentsSection({ canEdit }: PaymentsSectionProps) {
   const toast = useToast();
   const [households, setHouseholds] = useState<HouseholdDebtSummary[]>([]);
@@ -57,16 +67,12 @@ export function PaymentsSection({ canEdit }: PaymentsSectionProps) {
   const totalDebtAmount = households.reduce((sum, h) => sum + (h.tongNo ?? 0), 0);
 
   const filtered = useMemo(() => {
-    const q = keyword.trim().toLowerCase();
+    const q = normalizeText(keyword);
     return households.filter((h) => {
-      const matchesKeyword =
-        !q ||
-        h.maHGD.toLowerCase().includes(q) ||
-        h.tenHo.toLowerCase().includes(q) ||
-        h.maCanHo.toLowerCase().includes(q) ||
-        h.soCanHo.toLowerCase().includes(q) ||
-        (h.tenChuHo?.toLowerCase().includes(q) ?? false) ||
-        (h.soDienThoaiChuHo?.toLowerCase().includes(q) ?? false);
+      const hay = normalizeText(
+        `${h.maHGD} ${h.tenHo} ${h.maCanHo} ${h.soCanHo} ${h.tenChuHo ?? ''} ${h.soDienThoaiChuHo ?? ''}`,
+      );
+      const matchesKeyword = !q || hay.includes(q);
       const matchesDebt =
         debtFilter === 'ALL' ||
         (debtFilter === 'IN_DEBT' && h.tongNo > 0) ||

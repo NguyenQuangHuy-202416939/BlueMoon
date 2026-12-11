@@ -399,12 +399,12 @@ export function HouseholdDebtCollectModal({
               </div>
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-[#0B3B3C]">
                     Các khoản phí còn nợ ({detail.cacDong.length})
                   </h4>
                   <span className="text-[11px] text-[#78716C]">
-                    Gạch nợ ưu tiên kỳ cũ trước, cùng kỳ theo thứ tự khoản thu
+                    Ưu tiên kỳ cũ trước · Thứ tự: Dịch vụ → Quản lý → Xe máy → Ô tô → Điện → Nước → Internet
                   </span>
                 </div>
 
