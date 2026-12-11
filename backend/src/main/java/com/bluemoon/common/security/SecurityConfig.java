@@ -43,6 +43,11 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/login").permitAll()
+                .requestMatchers("/api/portal/**").hasRole("CU_DAN")
+                .requestMatchers(HttpMethod.GET, "/api/resident-accounts/**")
+                    .hasAnyRole("ADMIN", "QUAN_LY_DAN_CU", "TRUONG_BQT")
+                .requestMatchers("/api/resident-accounts/**")
+                    .hasAnyRole("ADMIN", "QUAN_LY_DAN_CU")
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/apartments/**", "/api/residents/**", "/api/temporary-residences/**")
                     .hasAnyRole("QUAN_LY_DAN_CU", "TRUONG_BQT")

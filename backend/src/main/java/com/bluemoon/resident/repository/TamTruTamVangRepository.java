@@ -6,9 +6,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 public interface TamTruTamVangRepository extends JpaRepository<TamTruTamVang, Long> {
+
+    List<TamTruTamVang> findByNhanKhau_MaCuDanInOrderByNgayBatDauDescMaKhaiBaoDesc(Collection<String> maCuDans);
 
     /**
      * Lọc theo trạng thái TÍNH RA TỪ NGÀY (khớp TamTruTamVang.tinhTrangThai):
