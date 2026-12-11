@@ -33,6 +33,96 @@ export interface CreateFeeTypeRequest {
   moTa?: string;
 }
 
+export interface CreateUtilityFeeTypeRequest {
+  tenLKT: string;
+  moTa?: string;
+}
+
+export interface UtilityEntryItemRequest {
+  maHGD: string;
+  maLKT: string;
+  soTien: number;
+  ghiChu?: string;
+}
+
+export interface UtilityBatchSaveRequest {
+  items: UtilityEntryItemRequest[];
+}
+
+export interface UtilityEntryResponse {
+  maThuHo: number;
+  maDT: string;
+  maHGD: string;
+  soCanHo: string | null;
+  tenHo: string | null;
+  maLKT: string;
+  tenLKT: string;
+  soTien: number;
+  ghiChu: string | null;
+  ngayCapNhat: string;
+  daCoThongBao: boolean;
+  daDuaVaoThongBao: boolean;
+  soTienTrenThongBao: number | null;
+  daThanhToanTrenThongBao: number | null;
+}
+
+export interface UtilityHouseholdOption {
+  maHGD: string;
+  tenHo: string | null;
+  maCanHo: string;
+  soCanHo: string;
+  tang: number;
+  dienTich: number;
+  tenChuHo: string | null;
+  soDienThoaiChuHo: string | null;
+}
+
+export interface UtilityPeriodOverviewResponse {
+  maDT: string;
+  kyThu: string;
+  trangThaiDot: TrangThaiDotThu;
+  utilityTypes: LoaiKhoanThuResponse[];
+  households: UtilityHouseholdOption[];
+  entries: UtilityEntryResponse[];
+  noticeMaHGDs: string[];
+}
+
+export interface UtilityImportPreviewRow {
+  rowNumber: number;
+  maCanInput: string;
+  loaiDichVuInput: string;
+  soTienInput: string;
+  ghiChu: string | null;
+  maHGD: string | null;
+  maCanHo: string | null;
+  soCanHo: string | null;
+  tenHo: string | null;
+  maLKT: string | null;
+  tenLKT: string | null;
+  soTien: number | null;
+  valid: boolean;
+  errorMessage: string | null;
+}
+
+export interface UtilityImportPreviewResponse {
+  maDT: string;
+  totalRows: number;
+  validCount: number;
+  errorCount: number;
+  rows: UtilityImportPreviewRow[];
+}
+
+export interface UtilityApplyResultResponse {
+  maDT: string;
+  soThongBaoBoSung: number;
+  soDongThemMoi: number;
+  soDongCapNhat: number;
+  soDongXoa: number;
+  soHoChuaCoThongBao: number;
+  tongTienThuHoBoSung: number;
+  canhBao: string[];
+}
+
 export interface DotThuResponse {
   maDT: string;
   tenDotThu: string;

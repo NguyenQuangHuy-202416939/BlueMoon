@@ -679,7 +679,7 @@ export function PeriodGenerateModal({
               Xem trước &amp; Phát hành thông báo thu
             </h3>
             <p className="text-xs text-[#57534E] mt-0.5">
-              Tính phí theo diện tích căn hộ và tổng hợp nợ cũ cho toàn bộ hộ đang ở chưa có thông báo
+              Tính phí dịch vụ, quản lý, phí gửi xe đang hoạt động, khoản thu hộ (nếu đã nhập) và tổng hợp nợ cũ
             </p>
           </div>
           <button

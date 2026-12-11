@@ -3,6 +3,7 @@ import type {
   CreateCampaignRequest,
   CreateFeeTypeRequest,
   CreatePeriodRequest,
+  CreateUtilityFeeTypeRequest,
   DotThuResponse,
   GenerateResultResponse,
   LoaiKhoanThuResponse,
@@ -11,7 +12,12 @@ import type {
   NoticeSummaryResponse,
   PageResponse,
   UpdatePriceRequest,
+  UtilityApplyResultResponse,
+  UtilityBatchSaveRequest,
+  UtilityImportPreviewResponse,
+  UtilityPeriodOverviewResponse,
 } from '../types/fee';
+import { downloadExcelExport } from './excelExport';
 
 export const feeService = {
   async listTypes(): Promise<LoaiKhoanThuResponse[]> {
@@ -30,6 +36,64 @@ export const feeService = {
   async createVoluntaryType(payload: CreateFeeTypeRequest): Promise<LoaiKhoanThuResponse> {
     const { data } = await axiosClient.post<LoaiKhoanThuResponse>('/api/fees/types', payload);
     return data;
+  },
+
+  async createUtilityType(payload: CreateUtilityFeeTypeRequest): Promise<LoaiKhoanThuResponse> {
+    const { data } = await axiosClient.post<LoaiKhoanThuResponse>(
+      '/api/fees/types/utilities',
+      payload,
+    );
+    return data;
+  },
+
+  async getPeriodUtilities(maDT: string): Promise<UtilityPeriodOverviewResponse> {
+    const { data } = await axiosClient.get<UtilityPeriodOverviewResponse>(
+      `/api/fees/periods/${encodeURIComponent(maDT)}/utilities`,
+    );
+    return data;
+  },
+
+  async savePeriodUtilities(
+    maDT: string,
+    payload: UtilityBatchSaveRequest,
+  ): Promise<UtilityPeriodOverviewResponse> {
+    const { data } = await axiosClient.post<UtilityPeriodOverviewResponse>(
+      `/api/fees/periods/${encodeURIComponent(maDT)}/utilities/batch`,
+      payload,
+    );
+    return data;
+  },
+
+  async previewUtilityImport(maDT: string, file: File): Promise<UtilityImportPreviewResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const { data } = await axiosClient.post<UtilityImportPreviewResponse>(
+      `/api/fees/periods/${encodeURIComponent(maDT)}/utilities/import-preview`,
+      formData,
+    );
+    return data;
+  },
+
+  async previewApplyUtilities(maDT: string): Promise<UtilityApplyResultResponse> {
+    const { data } = await axiosClient.post<UtilityApplyResultResponse>(
+      `/api/fees/periods/${encodeURIComponent(maDT)}/utilities/apply-preview`,
+    );
+    return data;
+  },
+
+  async applyUtilitiesToNotices(maDT: string): Promise<UtilityApplyResultResponse> {
+    const { data } = await axiosClient.post<UtilityApplyResultResponse>(
+      `/api/fees/periods/${encodeURIComponent(maDT)}/utilities/apply`,
+    );
+    return data;
+  },
+
+  async downloadUtilityTemplate(format: 'xlsx' | 'csv'): Promise<void> {
+    await downloadExcelExport(
+      '/api/fees/utilities/template',
+      { format },
+      `mau-thu-ho-dien-nuoc-internet.${format}`,
+    );
   },
 
   async listCampaigns(): Promise<DotThuResponse[]> {
