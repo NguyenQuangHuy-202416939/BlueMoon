@@ -5,6 +5,7 @@ import type {
   DashboardQueryParams,
   DebtorHouseholdResponse,
   DebtorSearchParams,
+  ParkingStatsResponse,
   StatisticsDashboardResponse,
 } from '../types/statistics';
 import { downloadExcelExport } from './excelExport';
@@ -28,6 +29,17 @@ export const statisticsService = {
       '/api/statistics/dashboard',
       { params: query },
     );
+    return data;
+  },
+
+  async getParkingStats(params?: DashboardQueryParams): Promise<ParkingStatsResponse> {
+    const query: Record<string, string> = {};
+    if (params?.tuNgay?.trim()) query.tuNgay = params.tuNgay.trim();
+    if (params?.denNgay?.trim()) query.denNgay = params.denNgay.trim();
+
+    const { data } = await axiosClient.get<ParkingStatsResponse>('/api/statistics/parking', {
+      params: query,
+    });
     return data;
   },
 

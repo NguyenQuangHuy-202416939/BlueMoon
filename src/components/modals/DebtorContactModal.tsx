@@ -11,6 +11,7 @@ export interface DebtorContactTarget {
   emailChuHo?: string | null;
   tongNo: number;
   cacKyNo?: string;
+  cacKhoanNo?: string;
   hanNopCuNhat?: string | null;
 }
 
@@ -25,12 +26,13 @@ function normalizePhoneForZalo(phone: string): string {
 function buildDefaultReminder(target: DebtorContactTarget): string {
   const recipient = target.tenChuHo ? `Ông/Bà ${target.tenChuHo}` : target.tenHo;
   const periodsText = target.cacKyNo ? ` (các kỳ: ${target.cacKyNo})` : '';
+  const feesText = target.cacKhoanNo ? `\nChi tiết các khoản: ${target.cacKhoanNo}.` : '';
   const dueText = target.hanNopCuNhat
     ? ` Hạn nộp cũ nhất: ${formatDate(target.hanNopCuNhat)}.`
     : '';
   return (
     `Kính gửi ${recipient} (Phòng ${target.soCanHo} - Chung cư BlueMoon),\n` +
-    `Ban Quản trị xin trân trọng thông báo hộ gia đình hiện còn khoản phí chung cư chưa thanh toán là ${formatVnd(target.tongNo)}${periodsText}.${dueText}\n` +
+    `Ban Quản trị xin trân trọng thông báo hộ gia đình hiện còn khoản phí chung cư chưa thanh toán là ${formatVnd(target.tongNo)}${periodsText}.${dueText}${feesText}\n` +
     `Kính mong Quý cư dân sắp xếp thanh toán tại văn phòng BQT hoặc chuyển khoản theo thông báo thu phí. Xin trân trọng cảm ơn!`
   );
 }
@@ -96,6 +98,11 @@ export function DebtorContactModal({
               {target.cacKyNo && (
                 <div className="text-xs text-[#57534E] mt-0.5">
                   Các kỳ còn nợ: <span className="font-mono font-semibold">{target.cacKyNo}</span>
+                </div>
+              )}
+              {target.cacKhoanNo && (
+                <div className="text-[11px] text-[#44403C] mt-1 max-w-sm">
+                  Khoản nợ: <span className="font-medium">{target.cacKhoanNo}</span>
                 </div>
               )}
             </div>

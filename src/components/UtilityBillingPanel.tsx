@@ -24,6 +24,16 @@ function cellKey(maHGD: string, maLKT: string): string {
   return `${maHGD}::${maLKT}`;
 }
 
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
 export function UtilityBillingPanel({
   canEdit,
   periods,
@@ -38,7 +48,17 @@ export function UtilityBillingPanel({
   });
 
   useEffect(() => {
-    if (!selectedMaDT && periods.length > 0) {
+    if (initialMaDT && periods.some((p) => p.maDT === initialMaDT)) {
+      setSelectedMaDT(initialMaDT);
+    }
+  }, [initialMaDT, periods]);
+
+  useEffect(() => {
+    if (periods.length === 0) {
+      if (selectedMaDT) setSelectedMaDT('');
+      return;
+    }
+    if (!selectedMaDT || !periods.some((p) => p.maDT === selectedMaDT)) {
       const open = periods.find((p) => p.trangThai !== 'DA_KHOA');
       setSelectedMaDT(open?.maDT ?? periods[0].maDT);
     }
@@ -52,6 +72,7 @@ export function UtilityBillingPanel({
   // Map `${maHGD}::${maLKT}` -> raw string value in input
   const [draftAmounts, setDraftAmounts] = useState<Record<string, string>>({});
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
+  const [dirtyNoteHouseholds, setDirtyNoteHouseholds] = useState<Record<string, boolean>>({});
   const [showManualPreview, setShowManualPreview] = useState(false);
   const [savingManual, setSavingManual] = useState(false);
 
@@ -63,12 +84,13 @@ export function UtilityBillingPanel({
     const nextNotes: Record<string, string> = {};
     for (const entry of data.entries) {
       nextAmounts[cellKey(entry.maHGD, entry.maLKT)] = String(Math.round(entry.soTien));
-      if (entry.ghiChu) {
+      if (entry.ghiChu && !nextNotes[entry.maHGD]) {
         nextNotes[entry.maHGD] = entry.ghiChu;
       }
     }
     setDraftAmounts(nextAmounts);
     setDraftNotes(nextNotes);
+    setDirtyNoteHouseholds({});
     setShowManualPreview(false);
   }, []);
 
@@ -112,10 +134,12 @@ export function UtilityBillingPanel({
 
   const filteredHouseholds = useMemo(() => {
     if (!overview) return [];
-    const q = searchKeyword.trim().toLowerCase();
+    const q = normalizeText(searchKeyword);
     if (!q) return overview.households;
     return overview.households.filter((h) => {
-      const hay = `${h.soCanHo} ${h.maCanHo} ${h.maHGD} ${h.tenHo ?? ''} ${h.tenChuHo ?? ''}`.toLowerCase();
+      const hay = normalizeText(
+        `${h.soCanHo} ${h.maCanHo} ${h.maHGD} ${h.tenHo ?? ''} ${h.tenChuHo ?? ''}`,
+      );
       return hay.includes(q);
     });
   }, [overview, searchKeyword]);
@@ -123,23 +147,36 @@ export function UtilityBillingPanel({
   const validationState = useMemo(() => {
     const errors: Array<{ label: string; message: string }> = [];
     const items: UtilityEntryItemRequest[] = [];
+    const dirtyItems: UtilityEntryItemRequest[] = [];
     let totalAmount = 0;
 
     if (!overview) {
-      return { errors, items, totalAmount, cellErrors: new Set<string>() };
+      return { errors, items, dirtyItems, totalAmount, cellErrors: new Set<string>() };
     }
 
     const cellErrors = new Set<string>();
     for (const h of overview.households) {
-      const note = draftNotes[h.maHGD]?.trim() || undefined;
+      const isNoteDirty = Boolean(dirtyNoteHouseholds[h.maHGD]);
+      const editedNote = draftNotes[h.maHGD]?.trim() || undefined;
       for (const ut of overview.utilityTypes) {
         const k = cellKey(h.maHGD, ut.maLKT);
+        const existing = entryMap.get(k);
+        const isPaid = Boolean(existing?.daThanhToanTrenThongBao && existing.daThanhToanTrenThongBao > 0);
+        const effectiveNote = isNoteDirty ? editedNote : (existing?.ghiChu?.trim() || undefined);
         const raw = (draftAmounts[k] ?? '').trim();
+
         if (raw === '') {
-          // Nếu trước đó đã có bản ghi trong DB mà user xóa trắng -> coi là 0 nếu muốn cập nhật,
-          // hoặc chỉ gửi khi đã từng tồn tại trong DB
-          if (entryMap.has(k)) {
-            items.push({ maHGD: h.maHGD, maLKT: ut.maLKT, soTien: 0, ghiChu: note });
+          if (existing && !isPaid) {
+            const item: UtilityEntryItemRequest = {
+              maHGD: h.maHGD,
+              maLKT: ut.maLKT,
+              soTien: 0,
+              ghiChu: effectiveNote,
+            };
+            items.push(item);
+            if (Math.round(existing.soTien) !== 0 || isNoteDirty) {
+              dirtyItems.push(item);
+            }
           }
           continue;
         }
@@ -168,18 +205,27 @@ export function UtilityBillingPanel({
           });
           continue;
         }
-        items.push({
+        const item: UtilityEntryItemRequest = {
           maHGD: h.maHGD,
           maLKT: ut.maLKT,
           soTien: parsed,
-          ghiChu: note,
-        });
+          ghiChu: effectiveNote,
+        };
+        items.push(item);
         totalAmount += parsed;
+
+        const amountChanged = !existing || Math.round(existing.soTien) !== parsed;
+        const noteChanged = isNoteDirty && (existing?.ghiChu?.trim() || undefined) !== effectiveNote;
+        if (!isPaid && (amountChanged || noteChanged)) {
+          dirtyItems.push(item);
+        }
       }
     }
 
-    return { errors, items, totalAmount, cellErrors };
-  }, [overview, draftAmounts, draftNotes, entryMap]);
+    return { errors, items, dirtyItems, totalAmount, cellErrors };
+  }, [overview, draftAmounts, draftNotes, dirtyNoteHouseholds, entryMap]);
+
+  const hasUnsavedChanges = validationState.dirtyItems.length > 0;
 
   async function handleSaveManual() {
     if (!overview || !editable || savingManual) return;
@@ -192,16 +238,22 @@ export function UtilityBillingPanel({
       toast.error('Chưa có khoản thu hộ nào được nhập');
       return;
     }
+    if (validationState.dirtyItems.length === 0) {
+      toast.success('Dữ liệu nhập tay đã khớp với hệ thống, không có thay đổi mới cần lưu');
+      return;
+    }
+
+    const payloadItems = validationState.dirtyItems;
 
     setSavingManual(true);
     try {
       const updated = await feeService.savePeriodUtilities(overview.maDT, {
-        items: validationState.items,
+        items: payloadItems,
       });
       setOverview(updated);
       syncDraftsFromOverview(updated);
       toast.success(
-        `Đã lưu ${validationState.items.length} khoản thu hộ cho kỳ ${updated.kyThu} (tổng ${formatVnd(validationState.totalAmount)})`,
+        `Đã lưu ${payloadItems.length} khoản thu hộ cho kỳ ${updated.kyThu} (tổng toàn kỳ ${formatVnd(validationState.totalAmount)})`,
       );
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -307,8 +359,16 @@ export function UtilityBillingPanel({
 
                 <button
                   type="button"
-                  disabled={!editable || savedPositiveCount === 0}
-                  onClick={() => setApplyModalOpen(true)}
+                  disabled={!editable || (savedPositiveCount === 0 && unsyncedCount === 0)}
+                  onClick={() => {
+                    if (hasUnsavedChanges) {
+                      toast.error(
+                        'Bạn có thay đổi chưa lưu ở bảng nhập tay. Vui lòng nhấn "Lưu bảng nhập tay" trước khi đưa vào thông báo.',
+                      );
+                      return;
+                    }
+                    setApplyModalOpen(true);
+                  }}
                   className="rounded-xl bg-[#C9A25B] hover:bg-[#D4B06A] px-3.5 py-2 text-xs font-bold text-[#092E2F] disabled:opacity-50 cursor-pointer transition-colors"
                 >
                   Đưa vào thông báo phí tháng
@@ -329,6 +389,11 @@ export function UtilityBillingPanel({
 
           {editable && (
             <div className="flex flex-wrap items-center gap-2">
+              {hasUnsavedChanges && (
+                <span className="inline-flex rounded-full border border-[#F2D69E] bg-[#FDF4E3] px-2.5 py-0.5 text-[11px] font-semibold text-[#8F6820]">
+                  {validationState.dirtyItems.length} thay đổi chưa lưu
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => setShowManualPreview((v) => !v)}
@@ -338,7 +403,7 @@ export function UtilityBillingPanel({
               </button>
               <button
                 type="button"
-                disabled={savingManual || validationState.errors.length > 0}
+                disabled={savingManual}
                 onClick={() => void handleSaveManual()}
                 className="rounded-xl bg-[#0B3B3C] hover:bg-[#124E4F] px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
               >
@@ -356,7 +421,7 @@ export function UtilityBillingPanel({
       )}
 
       {/* Manual Preview & Validation Panel */}
-      {showManualPreview && overview && (
+      {(showManualPreview || validationState.errors.length > 0) && overview && (
         <div className="mx-5 mt-4 rounded-2xl border border-[#C8DAD4] bg-[#EDF2F0] p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[#0B3B3C]">
@@ -364,8 +429,13 @@ export function UtilityBillingPanel({
             </span>
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <span>
-                Số dòng chuẩn bị lưu:{' '}
+                Số ô có dữ liệu:{' '}
                 <strong className="font-mono text-[#092E2F]">{validationState.items.length}</strong>
+                {hasUnsavedChanges && (
+                  <span className="ml-1 text-[#8F6820] font-semibold">
+                    ({validationState.dirtyItems.length} thay đổi mới)
+                  </span>
+                )}
               </span>
               <span>
                 Tổng tiền thu hộ:{' '}
@@ -475,6 +545,9 @@ export function UtilityBillingPanel({
                       const savedEntry = entryMap.get(k);
                       const val = draftAmounts[k] ?? '';
                       const hasCellError = validationState.cellErrors.has(k);
+                      const isPaidOnNotice = Boolean(
+                        savedEntry?.daThanhToanTrenThongBao && savedEntry.daThanhToanTrenThongBao > 0,
+                      );
                       const synced =
                         savedEntry?.daDuaVaoThongBao &&
                         savedEntry.soTienTrenThongBao !== null &&
@@ -486,6 +559,12 @@ export function UtilityBillingPanel({
                             <input
                               type="number"
                               step="1000"
+                              disabled={isPaidOnNotice}
+                              title={
+                                isPaidOnNotice
+                                  ? 'Khoản này đã phát sinh thanh toán trên thông báo, không thể sửa số tiền'
+                                  : undefined
+                              }
                               value={val}
                               onChange={(e) =>
                                 setDraftAmounts((prev) => ({ ...prev, [k]: e.target.value }))
@@ -493,9 +572,11 @@ export function UtilityBillingPanel({
                               placeholder="0"
                               aria-label={`${ut.tenLKT} - Phòng ${h.soCanHo}`}
                               className={`w-32 rounded-lg border px-2.5 py-1.5 text-right font-mono text-xs focus:outline-none ${
-                                hasCellError
-                                  ? 'border-[#BE314F] bg-[#FBECEF] text-[#BE314F]'
-                                  : 'border-[#D8CFC0] bg-white text-[#1C1917] focus:border-[#0B3B3C]'
+                                isPaidOnNotice
+                                  ? 'border-[#B3DEC9] bg-[#E6F4EE]/70 text-[#0B5A48] cursor-not-allowed'
+                                  : hasCellError
+                                    ? 'border-[#BE314F] bg-[#FBECEF] text-[#BE314F]'
+                                    : 'border-[#D8CFC0] bg-white text-[#1C1917] focus:border-[#0B3B3C]'
                               }`}
                             />
                           ) : (
@@ -504,9 +585,13 @@ export function UtilityBillingPanel({
                             </span>
                           )}
 
-                          {savedEntry && savedEntry.soTien > 0 && (
+                          {savedEntry && (savedEntry.soTien > 0 || savedEntry.daDuaVaoThongBao) && (
                             <div className="mt-1 text-[10px]">
-                              {synced ? (
+                              {isPaidOnNotice ? (
+                                <span className="text-[#0B5A48] font-semibold">Đã thu tiền</span>
+                              ) : savedEntry.soTien === 0 && savedEntry.daDuaVaoThongBao ? (
+                                <span className="text-[#BE314F] font-medium">Chờ xóa khỏi TB</span>
+                              ) : synced ? (
                                 <span className="text-[#0B5A48] font-medium">Đã trên TB</span>
                               ) : savedEntry.daCoThongBao ? (
                                 <span className="text-[#8F6820] font-medium">Chờ đưa vào TB</span>
@@ -523,9 +608,10 @@ export function UtilityBillingPanel({
                           type="text"
                           maxLength={200}
                           value={draftNotes[h.maHGD] ?? ''}
-                          onChange={(e) =>
-                            setDraftNotes((prev) => ({ ...prev, [h.maHGD]: e.target.value }))
-                          }
+                          onChange={(e) => {
+                            setDraftNotes((prev) => ({ ...prev, [h.maHGD]: e.target.value }));
+                            setDirtyNoteHouseholds((prev) => ({ ...prev, [h.maHGD]: true }));
+                          }}
                           placeholder="Chỉ số / ghi chú..."
                           className="w-full rounded-lg border border-[#D8CFC0] bg-white px-2.5 py-1.5 text-xs text-[#1C1917] placeholder:text-[#8C8478] focus:border-[#0B3B3C] focus:outline-none"
                         />

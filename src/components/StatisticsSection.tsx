@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { feeService, paymentService, statisticsService } from '../services';
-import type { DotThuResponse, LoaiThu } from '../types/fee';
+import type { DotThuResponse } from '../types/fee';
 import type {
   CampaignDonationResponse,
   DebtorHouseholdResponse,
   FeeTypeStatResponse,
+  MonthlyParkingRevenueResponse,
+  NhomKhoanThu,
+  ParkingStatsResponse,
   PeriodStatResponse,
   StatisticsDashboardResponse,
 } from '../types/statistics';
 import {
   HINH_THUC_TT_LABELS,
-  LOAI_THU_BADGES,
-  LOAI_THU_LABELS,
+  NHOM_KHOAN_THU_BADGES,
+  NHOM_KHOAN_THU_LABELS,
   TRANG_THAI_DOT_THU_BADGES,
   TRANG_THAI_DOT_THU_LABELS,
   TRANG_THAI_HO_LABELS,
@@ -30,8 +33,18 @@ interface StatisticsSectionProps {
   canEdit: boolean;
 }
 
-type ActiveTab = 'overview' | 'debtors' | 'donations' | 'receipts';
-type FeeTypeFilter = 'ALL' | LoaiThu;
+type ActiveTab = 'overview' | 'parking' | 'debtors' | 'donations' | 'receipts';
+type FeeGroupFilter = 'ALL' | NhomKhoanThu;
+
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
 
 function toIsoDate(d: Date): string {
   const y = d.getFullYear();
@@ -56,6 +69,7 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
   >('ALL');
 
   const [dashboard, setDashboard] = useState<StatisticsDashboardResponse | null>(null);
+  const [parkingStats, setParkingStats] = useState<ParkingStatsResponse | null>(null);
   const [periods, setPeriods] = useState<DotThuResponse[]>([]);
   const [debtors, setDebtors] = useState<DebtorHouseholdResponse[]>([]);
   const [donations, setDonations] = useState<CampaignDonationResponse[]>([]);
@@ -65,7 +79,7 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
   const [loadingDonations, setLoadingDonations] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [feeTypeFilter, setFeeTypeFilter] = useState<FeeTypeFilter>('ALL');
+  const [feeGroupFilter, setFeeGroupFilter] = useState<FeeGroupFilter>('ALL');
 
   const [debtorPeriod, setDebtorPeriod] = useState('');
   const [debtorKeyword, setDebtorKeyword] = useState('');
@@ -84,12 +98,14 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
     setLoadingDashboard(true);
     setError(null);
     try {
-      const [dashRes, periodsRes] = await Promise.all([
+      const [dashRes, periodsRes, parkingRes] = await Promise.all([
         statisticsService.getDashboard(appliedRange),
         feeService.listPeriods().catch(() => [] as DotThuResponse[]),
+        statisticsService.getParkingStats(appliedRange).catch(() => null),
       ]);
       setDashboard(dashRes);
       setPeriods(periodsRes);
+      setParkingStats(parkingRes);
     } catch (err) {
       const msg = getErrorMessage(err);
       setError(msg);
@@ -233,23 +249,19 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
 
   const filteredFeeTypes = useMemo(() => {
     const items = dashboard?.thuTheoKhoan ?? [];
-    if (feeTypeFilter === 'ALL') return items;
-    return items.filter((item) => item.loaiThu === feeTypeFilter);
-  }, [dashboard, feeTypeFilter]);
+    if (feeGroupFilter === 'ALL') return items;
+    return items.filter((item) => item.nhomKhoanThu === feeGroupFilter);
+  }, [dashboard, feeGroupFilter]);
 
   const filteredDebtors = useMemo(() => {
-    const q = debtorKeyword.trim().toLowerCase();
+    const q = normalizeText(debtorKeyword);
     if (!q) return debtors;
-    return debtors.filter(
-      (d) =>
-        d.maHGD.toLowerCase().includes(q) ||
-        d.tenHo.toLowerCase().includes(q) ||
-        d.soCanHo.toLowerCase().includes(q) ||
-        d.maCanHo.toLowerCase().includes(q) ||
-        (d.tenChuHo?.toLowerCase().includes(q) ?? false) ||
-        (d.soDienThoaiChuHo?.toLowerCase().includes(q) ?? false) ||
-        d.cacKyNo.toLowerCase().includes(q),
-    );
+    return debtors.filter((d) => {
+      const hay = normalizeText(
+        `${d.maHGD} ${d.tenHo} ${d.soCanHo} ${d.maCanHo} ${d.tenChuHo ?? ''} ${d.soDienThoaiChuHo ?? ''} ${d.cacKyNo} ${d.cacKhoanNo ?? ''}`,
+      );
+      return hay.includes(q);
+    });
   }, [debtors, debtorKeyword]);
 
   const filteredDebtorsTotal = useMemo(
@@ -269,18 +281,12 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
   }, [dashboard, selectedFundType]);
 
   const filteredDonations = useMemo(() => {
-    const q = donationKeyword.trim().toLowerCase();
+    const q = normalizeText(donationKeyword);
     if (!q) return donations;
-    return donations.filter(
-      (d) =>
-        d.maHGD.toLowerCase().includes(q) ||
-        d.tenHo.toLowerCase().includes(q) ||
-        d.soCanHo.toLowerCase().includes(q) ||
-        (d.tenChuHo?.toLowerCase().includes(q) ?? false) ||
-        (d.soDienThoaiChuHo?.toLowerCase().includes(q) ?? false) ||
-        d.tenDotThu.toLowerCase().includes(q) ||
-        (d.tenLKT?.toLowerCase().includes(q) ?? false) ||
-        d.maTT.toLowerCase().includes(q),
+    return donations.filter((d) =>
+      normalizeText(
+        `${d.maHGD} ${d.tenHo} ${d.soCanHo} ${d.tenChuHo ?? ''} ${d.soDienThoaiChuHo ?? ''} ${d.tenDotThu} ${d.tenLKT ?? ''} ${d.maTT}`,
+      ).includes(q),
     );
   }, [donations, donationKeyword]);
 
@@ -295,10 +301,15 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
   );
 
   const tongThu = dashboard?.tongThu ?? 0;
-  const tongThuPhi = dashboard?.tongThuPhiBatBuoc ?? 0;
+  const tongDoanhThuBQT = dashboard?.tongDoanhThuBQT ?? dashboard?.tongThuPhiBatBuoc ?? 0;
+  const tongThuHo = dashboard?.tongThuHo ?? 0;
   const tongThuGop = dashboard?.tongThuDongGop ?? 0;
   const tongPhaiThu = dashboard?.tongPhaiThu ?? 0;
+  const tongPhaiThuBQT = dashboard?.tongPhaiThuBQT ?? tongPhaiThu;
+  const tongPhaiThuHo = dashboard?.tongPhaiThuHo ?? 0;
   const tongNo = dashboard?.tongNo ?? 0;
+  const tongNoBQT = dashboard?.tongNoBQT ?? tongNo;
+  const tongNoThuHo = dashboard?.tongNoThuHo ?? 0;
   const soHoConNo = dashboard?.soHoConNo ?? 0;
   const soHoDangO = dashboard?.soHoDangO ?? 0;
   const soPhieuThu = dashboard?.soPhieuThu ?? 0;
@@ -497,16 +508,35 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="rounded-2xl border border-[#B3DEC9] bg-[#E6F4EE] p-5 text-[#0B5A48]">
           <div className="text-xs font-bold text-[#44403C]">
-            {hasDateFilter ? 'Tổng thực thu (trong kỳ lọc)' : 'Tổng thực thu lũy kế'}
+            {hasDateFilter ? 'Doanh thu BQT (trong kỳ lọc)' : 'Doanh thu BQT lũy kế'}
           </div>
           {loadingDashboard ? (
             <Skeleton className="mt-2 h-8 w-36" />
           ) : (
-            <div className="mt-1 font-mono text-2xl font-bold truncate">{formatVnd(tongThu)}</div>
+            <div className="mt-1 font-mono text-2xl font-bold truncate">
+              {formatVnd(tongDoanhThuBQT)}
+            </div>
           )}
           <div className="mt-2 pt-2 border-t border-[#B3DEC9]/70 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#092E2F]">
-            <span>Phí: {formatVnd(tongThuPhi)}</span>
-            <span>Quỹ: {formatVnd(tongThuGop)}</span>
+            <span>Dịch vụ · Quản lý · Gửi xe</span>
+            <span className="font-mono font-semibold">Tổng thu: {formatVnd(tongThu)}</span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#C5D3EB] bg-[#EBF0F8] p-5 text-[#1E3A6D]">
+          <div className="text-xs font-bold text-[#44403C]">
+            {hasDateFilter ? 'Tiền thu hộ (trong kỳ lọc)' : 'Tiền thu hộ (chuyển công ty DV)'}
+          </div>
+          {loadingDashboard ? (
+            <Skeleton className="mt-2 h-8 w-36" />
+          ) : (
+            <div className="mt-1 font-mono text-2xl font-bold truncate">{formatVnd(tongThuHo)}</div>
+          )}
+          <div className="mt-2 pt-2 border-t border-[#C5D3EB]/80 flex flex-wrap items-center justify-between gap-1 text-[11px] font-medium">
+            <span>Phát sinh: {formatVnd(tongPhaiThuHo)}</span>
+            <span className={tongNoThuHo > 0 ? 'text-[#BE314F] font-semibold' : ''}>
+              Còn nợ: {formatVnd(tongNoThuHo)}
+            </span>
           </div>
         </div>
 
@@ -525,35 +555,11 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
           )}
           <div className="mt-2 pt-2 border-t border-[#F1C4CC]/80 flex items-center justify-between text-[11px] font-medium">
             <span>
-              {soHoConNo} hộ còn nợ / {soHoDangO} hộ đang ở
+              {soHoConNo} hộ còn nợ / {soHoDangO} hộ ({mandatorySettledRatio}% thu)
             </span>
             <span>Xem hộ nợ →</span>
           </div>
         </button>
-
-        <div className="rounded-2xl border border-[#C8DAD4] bg-[#EDF2F0] p-5 text-[#092E2F]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[#44403C]">
-              {hasDateFilter ? 'Phát sinh phí bắt buộc (kỳ lọc)' : 'Tổng phát sinh phí bắt buộc'}
-            </span>
-            <span className="font-mono text-xs font-bold text-[#0B5A48]">
-              {mandatorySettledRatio}% đã thu
-            </span>
-          </div>
-          {loadingDashboard ? (
-            <Skeleton className="mt-2 h-8 w-36" />
-          ) : (
-            <div className="mt-1 font-mono text-2xl font-bold truncate">
-              {formatVnd(tongPhaiThu)}
-            </div>
-          )}
-          <div className="mt-2.5 h-2 w-full rounded-full bg-[#D3E0DC] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[#0B5A48] transition-all duration-300"
-              style={{ width: `${mandatorySettledRatio}%` }}
-            />
-          </div>
-        </div>
 
         <button
           type="button"
@@ -580,6 +586,10 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
         {(
           [
             { id: 'overview', label: 'Thu theo khoản & Kỳ thu' },
+            {
+              id: 'parking',
+              label: `Thống kê Gửi xe (${parkingStats?.tongXeDangGui ?? 0} xe)`,
+            },
             { id: 'debtors', label: `Danh sách hộ còn nợ (${debtors.length})` },
             {
               id: 'donations',
@@ -622,40 +632,79 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
             />
           </div>
 
-          {/* Thu theo khoản */}
+          {/* Thu theo khoản (#28: tách riêng Doanh thu BQT với Khoản thu hộ chuyển công ty dịch vụ) */}
           <section className="rounded-2xl overflow-hidden border border-[#D8CFC0] bg-[#FCFBF8]">
-            <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-[#092E2F]">
-                  Thống kê Thu &amp; Dư nợ theo từng Khoản thu
-                </h3>
-                <p className="text-xs text-[#57534E] mt-0.5">
-                  Tổng hợp từ dòng gạch nợ chi tiết (khoản bắt buộc) và biên nhận đóng góp (quỹ tự
-                  nguyện)
-                </p>
+            <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-5 py-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-[#092E2F]">
+                    Thống kê Thu &amp; Dư nợ theo từng Khoản thu
+                  </h3>
+                  <p className="text-xs text-[#57534E] mt-0.5">
+                    Tách riêng <strong>Doanh thu BQT</strong> (dịch vụ, quản lý, gửi xe) khỏi{' '}
+                    <strong>Tiền thu hộ</strong> (điện, nước, internet chuyển lại công ty dịch vụ)
+                  </p>
+                </div>
+
+                <div className="inline-flex flex-wrap items-center gap-1 rounded-full bg-[#E6DFD3] border border-[#D8CFC0] p-1">
+                  {(
+                    [
+                      { id: 'ALL', label: 'Tất cả' },
+                      { id: 'DOANH_THU_BQT', label: 'Doanh thu BQT' },
+                      { id: 'THU_HO', label: 'Thu hộ dịch vụ' },
+                      { id: 'TU_NGUYEN', label: 'Quỹ tự nguyện' },
+                    ] as const
+                  ).map((pill) => (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => setFeeGroupFilter(pill.id)}
+                      className={`rounded-full px-3 py-1 text-xs cursor-pointer transition-colors ${
+                        feeGroupFilter === pill.id
+                          ? 'bg-[#0B3B3C] text-white font-semibold'
+                          : 'text-[#44403C] hover:text-[#092E2F] font-medium'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="inline-flex items-center gap-1 rounded-full bg-[#E6DFD3] border border-[#D8CFC0] p-1">
-                {(
-                  [
-                    { id: 'ALL', label: 'Tất cả' },
-                    { id: 'BAT_BUOC', label: 'Bắt buộc' },
-                    { id: 'TU_NGUYEN', label: 'Tự nguyện' },
-                  ] as const
-                ).map((pill) => (
-                  <button
-                    key={pill.id}
-                    type="button"
-                    onClick={() => setFeeTypeFilter(pill.id)}
-                    className={`rounded-full px-3 py-1 text-xs cursor-pointer transition-colors ${
-                      feeTypeFilter === pill.id
-                        ? 'bg-[#0B3B3C] text-white font-semibold'
-                        : 'text-[#44403C] hover:text-[#092E2F] font-medium'
-                    }`}
-                  >
-                    {pill.label}
-                  </button>
-                ))}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="rounded-xl border border-[#B3DEC9] bg-[#E6F4EE]/70 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="font-bold text-[#0B5A48]">Doanh thu BQT</div>
+                    <div className="text-[11px] text-[#44403C]">
+                      Phải thu {formatVnd(tongPhaiThuBQT)} · Nợ {formatVnd(tongNoBQT)}
+                    </div>
+                  </div>
+                  <div className="font-mono text-sm font-bold text-[#0B5A48] whitespace-nowrap">
+                    {formatVnd(tongDoanhThuBQT)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#C5D3EB] bg-[#EBF0F8]/70 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="font-bold text-[#1E3A6D]">Thu hộ (chuyển công ty DV)</div>
+                    <div className="text-[11px] text-[#44403C]">
+                      Phải thu {formatVnd(tongPhaiThuHo)} · Nợ {formatVnd(tongNoThuHo)}
+                    </div>
+                  </div>
+                  <div className="font-mono text-sm font-bold text-[#1E3A6D] whitespace-nowrap">
+                    {formatVnd(tongThuHo)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#F2D69E] bg-[#FDF4E3]/70 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="font-bold text-[#8F6820]">Quỹ đóng góp tự nguyện</div>
+                    <div className="text-[11px] text-[#44403C]">
+                      Không tính vào công nợ bắt buộc
+                    </div>
+                  </div>
+                  <div className="font-mono text-sm font-bold text-[#8F6820] whitespace-nowrap">
+                    {formatVnd(tongThuGop)}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -721,10 +770,11 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
                           <td className="px-3 py-3.5 whitespace-nowrap">
                             <span
                               className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                                LOAI_THU_BADGES[item.loaiThu]
+                                NHOM_KHOAN_THU_BADGES[item.nhomKhoanThu] ??
+                                'bg-[#F2EDE4] text-[#57534E] border-[#D8CFC0]'
                               }`}
                             >
-                              {LOAI_THU_LABELS[item.loaiThu]}
+                              {NHOM_KHOAN_THU_LABELS[item.nhomKhoanThu] ?? item.loaiThu}
                             </span>
                           </td>
                           <td className="px-3 py-3.5 text-right font-mono whitespace-nowrap">
@@ -761,7 +811,11 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
                               <div className="h-2 w-full rounded-full bg-[#E5DEC9] overflow-hidden">
                                 <div
                                   className={`h-full rounded-full ${
-                                    isMandatory ? 'bg-[#0B5A48]' : 'bg-[#C9A25B]'
+                                    item.nhomKhoanThu === 'THU_HO'
+                                      ? 'bg-[#1E3A6D]'
+                                      : isMandatory
+                                        ? 'bg-[#0B5A48]'
+                                        : 'bg-[#C9A25B]'
                                   }`}
                                   style={{
                                     width: `${paidProgress !== null ? paidProgress : Math.min(100, shareOfCollected)}%`,
@@ -971,7 +1025,12 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
         </div>
       )}
 
-      {/* TAB 2: Danh sách hộ còn nợ & Xuất Excel (#17) */}
+      {/* TAB 1B: Thống kê Gửi xe (#30) */}
+      {activeTab === 'parking' && (
+        <ParkingStatisticsTab stats={parkingStats} loading={loadingDashboard} />
+      )}
+
+      {/* TAB 2: Danh sách hộ còn nợ & Xuất Excel (#17 & #29) */}
       {activeTab === 'debtors' && (
         <section className="rounded-2xl overflow-hidden border border-[#D8CFC0] bg-[#FCFBF8]">
           <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -980,8 +1039,8 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
                 type="text"
                 value={debtorKeyword}
                 onChange={(e) => setDebtorKeyword(e.target.value)}
-                placeholder="Tìm số căn, mã hộ, tên hộ, chủ hộ, SĐT..."
-                className="w-full sm:w-72 rounded-xl border border-[#D8CFC0] bg-[#FCFBF8] px-3.5 py-2 text-sm text-[#1C1917] placeholder:text-[#8C8478] focus:bg-white focus:border-[#0B3B3C] focus:outline-none"
+                placeholder="Tìm căn hộ, chủ hộ, SĐT hoặc tên khoản nợ (xe máy, điện, nước)..."
+                className="w-full sm:w-80 rounded-xl border border-[#D8CFC0] bg-[#FCFBF8] px-3.5 py-2 text-sm text-[#1C1917] placeholder:text-[#8C8478] focus:bg-white focus:border-[#0B3B3C] focus:outline-none"
               />
 
               <select
@@ -1024,6 +1083,7 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
                   <th className="px-3 py-3.5">Hộ gia đình</th>
                   <th className="px-3 py-3.5">Chủ hộ &amp; Liên hệ</th>
                   <th className="px-3 py-3.5">Các kỳ đang nợ</th>
+                  <th className="px-3 py-3.5">Các khoản còn nợ</th>
                   <th className="px-3 py-3.5">Hạn nộp cũ nhất</th>
                   <th className="px-3 py-3.5 text-right">Tổng tiền còn nợ</th>
                   <th className="px-4 py-3.5 text-right">Thao tác</th>
@@ -1031,10 +1091,10 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
               </thead>
               <tbody className="divide-y divide-[#E5DEC9]">
                 {loadingDebtors ? (
-                  <TableSkeletonRows rows={5} cols={7} />
+                  <TableSkeletonRows rows={5} cols={8} />
                 ) : filteredDebtors.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-8">
+                    <td colSpan={8} className="px-6 py-8">
                       <EmptyState
                         title="Không có hộ gia đình nào đang nợ"
                         description="Tất cả các hộ theo bộ lọc hiện tại đều đã hoàn thành nghĩa vụ phí bắt buộc."
@@ -1085,8 +1145,31 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
                             {d.cacKyNo}
                           </div>
                           <div className="text-xs text-[#78716C]">
-                            {d.soKyNo} kỳ · {d.soKhoanConNo} khoản chưa nộp đủ
+                            {d.soKyNo} kỳ · {d.soKhoanConNo} khoản
                           </div>
+                        </td>
+                        <td className="px-3 py-3.5 max-w-[280px]">
+                          {(d.chiTietKhoanNo?.length ?? 0) > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {d.chiTietKhoanNo.map((fee) => (
+                                <span
+                                  key={fee.maLKT}
+                                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${
+                                    fee.nhomKhoanThu === 'THU_HO'
+                                      ? 'border-[#C5D3EB] bg-[#EBF0F8] text-[#1E3A6D]'
+                                      : 'border-[#D8CFC0] bg-[#F7F4EC] text-[#1C1917]'
+                                  }`}
+                                >
+                                  <span>{fee.tenLKT}:</span>
+                                  <span className="font-mono font-semibold">
+                                    {formatVnd(fee.conNo)}
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-[#78716C]">{d.cacKhoanNo || '—'}</span>
+                          )}
                         </td>
                         <td className="px-3 py-3.5 whitespace-nowrap">
                           <div className="font-mono text-xs font-medium text-[#1C1917]">
@@ -1117,6 +1200,7 @@ export function StatisticsSection({ canEdit }: StatisticsSectionProps) {
                                   emailChuHo: d.emailChuHo,
                                   tongNo: d.tongNo,
                                   cacKyNo: d.cacKyNo,
+                                  cacKhoanNo: d.cacKhoanNo,
                                   hanNopCuNhat: d.hanNopCuNhat,
                                 })
                               }
@@ -1536,16 +1620,25 @@ function RevenueDonutChart({
   loading: boolean;
 }) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [scope, setScope] = useState<'ALL' | 'DOANH_THU_BQT' | 'THU_HO'>('ALL');
 
-  const slices = useMemo(() => {
-    const nonZero = items
+  const { slices, scopedTotal } = useMemo(() => {
+    const scopedItems =
+      scope === 'ALL' ? items : items.filter((i) => i.nhomKhoanThu === scope);
+    const nonZero = scopedItems
       .filter((i) => i.tongDaThu > 0)
       .sort((a, b) => b.tongDaThu - a.tongDaThu);
+    const denom =
+      scope === 'ALL'
+        ? totalCollected > 0
+          ? totalCollected
+          : nonZero.reduce((sum, i) => sum + i.tongDaThu, 0)
+        : nonZero.reduce((sum, i) => sum + i.tongDaThu, 0);
     const radius = 56;
     const circumference = 2 * Math.PI * radius;
     let offset = 0;
-    return nonZero.map((item, idx) => {
-      const ratio = totalCollected > 0 ? item.tongDaThu / totalCollected : 0;
+    const built = nonZero.map((item, idx) => {
+      const ratio = denom > 0 ? item.tongDaThu / denom : 0;
       const length = ratio * circumference;
       const slice = {
         ...item,
@@ -1557,17 +1650,52 @@ function RevenueDonutChart({
       offset += length;
       return slice;
     });
-  }, [items, totalCollected]);
+    return { slices: built, scopedTotal: denom };
+  }, [items, totalCollected, scope]);
 
   const activeSlice = slices.find((s) => s.maLKT === hoveredId) ?? null;
+  const centerLabel =
+    activeSlice?.tenLKT ??
+    (scope === 'DOANH_THU_BQT'
+      ? 'Doanh thu BQT'
+      : scope === 'THU_HO'
+        ? 'Tiền thu hộ'
+        : 'Tổng thực thu');
 
   return (
     <section className="xl:col-span-5 rounded-2xl border border-[#D8CFC0] bg-[#FCFBF8] overflow-hidden flex flex-col">
-      <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-5 py-3.5">
-        <h3 className="text-sm font-bold text-[#092E2F]">Cơ cấu Thực thu theo Khoản</h3>
-        <p className="text-[11px] text-[#57534E] mt-0.5">
-          Di chuột lên lát biểu đồ hoặc chú thích để xem chi tiết từng nguồn thu
-        </p>
+      <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-bold text-[#092E2F]">Cơ cấu Thực thu theo Khoản</h3>
+          <p className="text-[11px] text-[#57534E] mt-0.5">
+            Di chuột lên lát biểu đồ hoặc chú thích để xem chi tiết
+          </p>
+        </div>
+        <div className="inline-flex items-center gap-0.5 rounded-full bg-[#E6DFD3] border border-[#D8CFC0] p-0.5">
+          {(
+            [
+              { id: 'ALL', label: 'Tất cả' },
+              { id: 'DOANH_THU_BQT', label: 'BQT' },
+              { id: 'THU_HO', label: 'Thu hộ' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => {
+                setScope(opt.id);
+                setHoveredId(null);
+              }}
+              className={`rounded-full px-2.5 py-0.5 text-[11px] cursor-pointer transition-colors ${
+                scope === opt.id
+                  ? 'bg-[#0B3B3C] text-white font-semibold'
+                  : 'text-[#44403C] hover:text-[#092E2F] font-medium'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="p-5 flex-1 flex items-center">
@@ -1584,7 +1712,7 @@ function RevenueDonutChart({
           <div className="w-full">
             <EmptyState
               title="Chưa có dữ liệu thực thu"
-              description="Biểu đồ cơ cấu sẽ hiển thị ngay khi có phiếu thu trong kỳ đã chọn."
+              description="Biểu đồ cơ cấu sẽ hiển thị ngay khi có phiếu thu thuộc nhóm và kỳ đã chọn."
             />
           </div>
         ) : (
@@ -1622,10 +1750,10 @@ function RevenueDonutChart({
               </svg>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
                 <span className="text-[10px] font-medium text-[#78716C] truncate max-w-[96px]">
-                  {activeSlice ? activeSlice.tenLKT : 'Tổng thực thu'}
+                  {centerLabel}
                 </span>
                 <span className="font-mono text-sm font-bold text-[#092E2F] mt-0.5">
-                  {formatCompactVnd(activeSlice ? activeSlice.tongDaThu : totalCollected)}
+                  {formatCompactVnd(activeSlice ? activeSlice.tongDaThu : scopedTotal)}
                 </span>
                 {activeSlice && (
                   <span className="font-mono text-[10px] font-semibold text-[#0B5A48]">
@@ -1645,12 +1773,17 @@ function RevenueDonutChart({
                     hoveredId === s.maLKT ? 'bg-[#F2EDE4]' : ''
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <span
                       className="h-2.5 w-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: s.color }}
                     />
                     <span className="text-[#1C1917] font-medium truncate">{s.tenLKT}</span>
+                    {s.nhomKhoanThu === 'THU_HO' && (
+                      <span className="shrink-0 rounded border border-[#C5D3EB] bg-[#EBF0F8] px-1 py-0.2 text-[9px] font-semibold text-[#1E3A6D]">
+                        Thu hộ
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0 font-mono">
                     <span className="font-semibold text-[#092E2F]">{formatCompactVnd(s.tongDaThu)}</span>
@@ -1798,5 +1931,314 @@ function MonthlyComparisonChart({
         )}
       </div>
     </section>
+  );
+}
+
+function ParkingStatisticsTab({
+  stats,
+  loading,
+}: {
+  stats: ParkingStatsResponse | null;
+  loading: boolean;
+}) {
+  const [hoveredMaDT, setHoveredMaDT] = useState<string | null>(null);
+
+  const months = stats?.theoThang ?? [];
+  const chartItems = useMemo(
+    () =>
+      [...months]
+        .sort((a, b) => (a.nam ?? 0) - (b.nam ?? 0) || (a.thang ?? 0) - (b.thang ?? 0))
+        .slice(-6),
+    [months],
+  );
+  const maxVal = useMemo(() => {
+    const m = chartItems.reduce(
+      (acc, r) => Math.max(acc, r.doanhThuXeMay, r.doanhThuOTo, r.tongConNo),
+      0,
+    );
+    return m > 0 ? m : 1;
+  }, [chartItems]);
+
+  const activeMonth: MonthlyParkingRevenueResponse | null =
+    chartItems.find((m) => m.maDT === hoveredMaDT) ?? null;
+
+  return (
+    <div className="space-y-6">
+      {/* KPI Strip */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-2xl border border-[#C8DAD4] bg-[#EDF2F0] p-4 text-[#092E2F]">
+          <div className="text-xs font-bold text-[#44403C]">Tổng xe đang gửi</div>
+          {loading ? (
+            <Skeleton className="mt-2 h-8 w-16" />
+          ) : (
+            <div className="mt-1 font-mono text-2xl font-bold">{stats?.tongXeDangGui ?? 0}</div>
+          )}
+          <div className="mt-1 text-[11px] text-[#57534E]">
+            {stats?.soHoCoXeDangGui ?? 0} hộ có xe · {stats?.soXeNgungGui ?? 0} xe đã ngừng gửi
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[#C5D3EB] bg-[#EBF0F8] p-4 text-[#1E3A6D]">
+          <div className="text-xs font-bold text-[#44403C]">Xe máy đang gửi</div>
+          {loading ? (
+            <Skeleton className="mt-2 h-8 w-16" />
+          ) : (
+            <div className="mt-1 font-mono text-2xl font-bold">{stats?.soXeMayDangGui ?? 0}</div>
+          )}
+          <div className="mt-1 text-[11px] text-[#1E3A6D]/80">Phương tiện 2 bánh hiệu lực</div>
+        </div>
+
+        <div className="rounded-2xl border border-[#F2D69E] bg-[#FDF4E3] p-4 text-[#8F6820]">
+          <div className="text-xs font-bold text-[#44403C]">Ô tô đang gửi</div>
+          {loading ? (
+            <Skeleton className="mt-2 h-8 w-16" />
+          ) : (
+            <div className="mt-1 font-mono text-2xl font-bold">{stats?.soOToDangGui ?? 0}</div>
+          )}
+          <div className="mt-1 text-[11px] text-[#8F6820]/85">Phương tiện 4 bánh hiệu lực</div>
+        </div>
+
+        <div className="rounded-2xl border border-[#B3DEC9] bg-[#E6F4EE] p-4 text-[#0B5A48]">
+          <div className="text-xs font-bold text-[#44403C]">Doanh thu gửi xe thực thu</div>
+          {loading ? (
+            <Skeleton className="mt-2 h-8 w-28" />
+          ) : (
+            <div className="mt-1 font-mono text-xl sm:text-2xl font-bold truncate">
+              {formatVnd(stats?.tongDoanhThuGuiXe ?? 0)}
+            </div>
+          )}
+          <div className="mt-1 text-[11px] text-[#092E2F]">
+            Phát sinh: {formatVnd(stats?.tongPhaiThuGuiXe ?? 0)} · Nợ:{' '}
+            <strong className="text-[#BE314F]">{formatVnd(stats?.tongConNoGuiXe ?? 0)}</strong>
+          </div>
+        </div>
+      </section>
+
+      {/* Bar Chart: Monthly Parking Revenue */}
+      <section className="rounded-2xl border border-[#D8CFC0] bg-[#FCFBF8] overflow-hidden">
+        <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-[#092E2F]">Doanh thu Gửi xe theo Tháng</h3>
+            <p className="text-[11px] text-[#57534E] mt-0.5">
+              {activeMonth
+                ? `Kỳ ${activeMonth.kyThu}: Xe máy ${formatVnd(activeMonth.doanhThuXeMay)} · Ô tô ${formatVnd(activeMonth.doanhThuOTo)} · Còn nợ ${formatVnd(activeMonth.tongConNo)}`
+                : 'So sánh thực thu gửi xe máy, ô tô và số tiền còn nợ theo từng kỳ thu phí tháng'}
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-3 text-[11px] font-medium text-[#44403C]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-[#1E3A6D]" />
+              Xe máy
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-[#C9A25B]" />
+              Ô tô
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-xs bg-[#BE314F]" />
+              Còn nợ
+            </span>
+          </div>
+        </div>
+
+        <div className="p-5">
+          {loading ? (
+            <div className="grid grid-cols-4 gap-4 items-end h-44 pt-4">
+              <Skeleton className="h-28 w-full" />
+              <Skeleton className="h-36 w-full" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-32 w-full" />
+            </div>
+          ) : chartItems.length === 0 ? (
+            <EmptyState
+              title="Chưa có dữ liệu doanh thu gửi xe"
+              description="Khi phát hành thông báo có phí gửi xe máy hoặc ô tô, biểu đồ theo tháng sẽ hiển thị tại đây."
+            />
+          ) : (
+            <div className="flex items-end justify-around gap-3 h-48 pt-4">
+              {chartItems.map((m) => {
+                const motoPct = Math.max(
+                  m.doanhThuXeMay > 0 ? 4 : 0,
+                  (m.doanhThuXeMay / maxVal) * 100,
+                );
+                const carPct = Math.max(
+                  m.doanhThuOTo > 0 ? 4 : 0,
+                  (m.doanhThuOTo / maxVal) * 100,
+                );
+                const debtPct = Math.max(
+                  m.tongConNo > 0 ? 4 : 0,
+                  (m.tongConNo / maxVal) * 100,
+                );
+                return (
+                  <div
+                    key={m.maDT}
+                    onMouseEnter={() => setHoveredMaDT(m.maDT)}
+                    onMouseLeave={() => setHoveredMaDT(null)}
+                    className={`flex-1 max-w-[130px] h-full flex flex-col justify-end items-center rounded-xl px-2 py-1 transition-colors ${
+                      hoveredMaDT === m.maDT ? 'bg-[#F2EDE4]/80' : ''
+                    }`}
+                  >
+                    <div className="w-full flex-1 flex items-end justify-center gap-1.5 pb-1">
+                      <div className="flex flex-col items-center justify-end h-full w-5 sm:w-6">
+                        {m.doanhThuXeMay > 0 && (
+                          <span className="font-mono text-[9px] font-semibold text-[#1E3A6D] mb-0.5">
+                            {formatCompactVnd(m.doanhThuXeMay)}
+                          </span>
+                        )}
+                        <div
+                          className="w-full rounded-t-md bg-[#1E3A6D]"
+                          style={{ height: `${motoPct}%` }}
+                        />
+                      </div>
+                      <div className="flex flex-col items-center justify-end h-full w-5 sm:w-6">
+                        {m.doanhThuOTo > 0 && (
+                          <span className="font-mono text-[9px] font-semibold text-[#8F6820] mb-0.5">
+                            {formatCompactVnd(m.doanhThuOTo)}
+                          </span>
+                        )}
+                        <div
+                          className="w-full rounded-t-md bg-[#C9A25B]"
+                          style={{ height: `${carPct}%` }}
+                        />
+                      </div>
+                      <div className="flex flex-col items-center justify-end h-full w-5 sm:w-6">
+                        {m.tongConNo > 0 && (
+                          <span className="font-mono text-[9px] font-semibold text-[#BE314F] mb-0.5">
+                            {formatCompactVnd(m.tongConNo)}
+                          </span>
+                        )}
+                        <div
+                          className="w-full rounded-t-md bg-[#BE314F]"
+                          style={{ height: `${debtPct}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="pt-1.5 text-center border-t border-[#D8CFC0] w-full">
+                      <div className="font-mono text-xs font-bold text-[#092E2F]">{m.kyThu}</div>
+                      <div className="text-[10px] text-[#78716C]">
+                        {m.soXeMayTinhPhi} XM · {m.soOToTinhPhi} ÔT
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Detailed Monthly Table */}
+      <section className="rounded-2xl overflow-hidden border border-[#D8CFC0] bg-[#FCFBF8]">
+        <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-5 py-4">
+          <h3 className="text-base font-bold text-[#092E2F]">
+            Chi tiết Doanh thu Gửi xe theo từng Kỳ tháng
+          </h3>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full divide-y divide-[#E2DACB] text-sm">
+            <thead className="bg-[#113C3D] text-left text-[11px] font-semibold uppercase tracking-wider text-[#F3EFE6]">
+              <tr>
+                <th className="px-4 py-3.5">Kỳ tháng</th>
+                <th className="px-3 py-3.5 text-center">Lượt xe tính phí</th>
+                <th className="px-3 py-3.5 text-right">Thu xe máy</th>
+                <th className="px-3 py-3.5 text-right">Thu ô tô</th>
+                <th className="px-3 py-3.5 text-right">Tổng phát sinh</th>
+                <th className="px-3 py-3.5 text-right">Tổng thực thu</th>
+                <th className="px-4 py-3.5 text-right">Còn nợ</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E5DEC9]">
+              {loading ? (
+                <TableSkeletonRows rows={4} cols={7} />
+              ) : months.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-8">
+                    <EmptyState
+                      title="Chưa có kỳ phát sinh phí gửi xe"
+                      description="Các kỳ thu phí tháng có dòng phí gửi xe sẽ hiển thị chi tiết tại đây."
+                    />
+                  </td>
+                </tr>
+              ) : (
+                months.map((m) => (
+                  <tr
+                    key={m.maDT}
+                    className="odd:bg-[#FCFBF8] even:bg-[#F4EFE6] hover:bg-[#EAE2D3] transition-colors"
+                  >
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <div className="font-mono font-bold text-[#092E2F]">{m.kyThu}</div>
+                      <div className="font-mono text-[11px] text-[#78716C]">{m.maDT}</div>
+                    </td>
+                    <td className="px-3 py-3.5 text-center text-xs whitespace-nowrap">
+                      <span className="inline-flex rounded-full border border-[#C5D3EB] bg-[#EBF0F8] px-2 py-0.5 font-mono font-semibold text-[#1E3A6D] mr-1">
+                        {m.soXeMayTinhPhi} xe máy
+                      </span>
+                      <span className="inline-flex rounded-full border border-[#F2D69E] bg-[#FDF4E3] px-2 py-0.5 font-mono font-semibold text-[#8F6820]">
+                        {m.soOToTinhPhi} ô tô
+                      </span>
+                    </td>
+                    <td className="px-3 py-3.5 text-right font-mono text-xs text-[#1E3A6D] whitespace-nowrap">
+                      <div className="font-semibold">{formatVnd(m.doanhThuXeMay)}</div>
+                      <div className="text-[10px] text-[#78716C]">
+                        / {formatVnd(m.phaiThuXeMay)}
+                      </div>
+                    </td>
+                    <td className="px-3 py-3.5 text-right font-mono text-xs text-[#8F6820] whitespace-nowrap">
+                      <div className="font-semibold">{formatVnd(m.doanhThuOTo)}</div>
+                      <div className="text-[10px] text-[#78716C]">
+                        / {formatVnd(m.phaiThuOTo)}
+                      </div>
+                    </td>
+                    <td className="px-3 py-3.5 text-right font-mono text-xs whitespace-nowrap">
+                      {formatVnd(m.tongPhaiThu)}
+                    </td>
+                    <td className="px-3 py-3.5 text-right font-mono text-xs font-bold text-[#0B5A48] whitespace-nowrap">
+                      {formatVnd(m.tongDoanhThu)}
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-mono text-xs whitespace-nowrap">
+                      <span
+                        className={
+                          m.tongConNo > 0 ? 'font-bold text-[#BE314F]' : 'text-[#0B5A48] font-medium'
+                        }
+                      >
+                        {formatVnd(m.tongConNo)}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+            {!loading && months.length > 0 && (
+              <tfoot className="bg-[#F2EDE4] border-t-2 border-[#D8CFC0] font-semibold text-xs text-[#092E2F]">
+                <tr>
+                  <td className="px-4 py-3 uppercase tracking-wider">
+                    Tổng cộng ({months.length} kỳ)
+                  </td>
+                  <td className="px-3 py-3 text-center font-mono whitespace-nowrap">
+                    {months.reduce((sum, m) => sum + (m.soXeMayTinhPhi ?? 0), 0)} XM ·{' '}
+                    {months.reduce((sum, m) => sum + (m.soOToTinhPhi ?? 0), 0)} ÔT
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono text-[#1E3A6D] whitespace-nowrap">
+                    {formatVnd(months.reduce((sum, m) => sum + (m.doanhThuXeMay ?? 0), 0))}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono text-[#8F6820] whitespace-nowrap">
+                    {formatVnd(months.reduce((sum, m) => sum + (m.doanhThuOTo ?? 0), 0))}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono whitespace-nowrap">
+                    {formatVnd(months.reduce((sum, m) => sum + (m.tongPhaiThu ?? 0), 0))}
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono font-bold text-[#0B5A48] whitespace-nowrap">
+                    {formatVnd(months.reduce((sum, m) => sum + (m.tongDoanhThu ?? 0), 0))}
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono font-bold text-[#BE314F] whitespace-nowrap">
+                    {formatVnd(months.reduce((sum, m) => sum + (m.tongConNo ?? 0), 0))}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </section>
+    </div>
   );
 }

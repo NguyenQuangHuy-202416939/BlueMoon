@@ -1,9 +1,13 @@
 import type { LoaiThu, TrangThaiDotThu, TrangThaiKhoanThu } from './fee';
 
+export type NhomKhoanThu = 'DOANH_THU_BQT' | 'THU_HO' | 'TU_NGUYEN';
+
 export interface FeeTypeStatResponse {
   maLKT: string;
   tenLKT: string;
   loaiThu: LoaiThu;
+  cachTinh: string | null;
+  nhomKhoanThu: NhomKhoanThu;
   trangThai: TrangThaiKhoanThu;
   tongPhaiThu: number;
   tongDaThu: number;
@@ -55,9 +59,15 @@ export interface StatisticsDashboardResponse {
   denNgay: string | null;
   tongThu: number;
   tongThuPhiBatBuoc: number;
+  tongDoanhThuBQT: number;
+  tongThuHo: number;
   tongThuDongGop: number;
   tongPhaiThu: number;
+  tongPhaiThuBQT: number;
+  tongPhaiThuHo: number;
   tongNo: number;
+  tongNoBQT: number;
+  tongNoThuHo: number;
   soPhieuThu: number;
   soHoDangO: number;
   soHoConNo: number;
@@ -65,6 +75,13 @@ export interface StatisticsDashboardResponse {
   theoKy: PeriodStatResponse[];
   theoDotDongGop: CampaignStatResponse[];
   phieuThuGanDay: RecentPaymentResponse[];
+}
+
+export interface DebtorFeeBreakdown {
+  maLKT: string;
+  tenLKT: string;
+  nhomKhoanThu: NhomKhoanThu;
+  conNo: number;
 }
 
 export interface DebtorHouseholdResponse {
@@ -80,8 +97,40 @@ export interface DebtorHouseholdResponse {
   soKyNo: number;
   cacKyNo: string;
   soKhoanConNo: number;
+  cacKhoanNo: string;
+  chiTietKhoanNo: DebtorFeeBreakdown[];
   hanNopCuNhat: string | null;
   tongNo: number;
+}
+
+export interface MonthlyParkingRevenueResponse {
+  maDT: string;
+  kyThu: string;
+  thang: number | null;
+  nam: number | null;
+  soXeMayTinhPhi: number;
+  soOToTinhPhi: number;
+  phaiThuXeMay: number;
+  doanhThuXeMay: number;
+  phaiThuOTo: number;
+  doanhThuOTo: number;
+  tongPhaiThu: number;
+  tongDoanhThu: number;
+  tongConNo: number;
+}
+
+export interface ParkingStatsResponse {
+  tuNgay: string | null;
+  denNgay: string | null;
+  tongXeDangGui: number;
+  soXeMayDangGui: number;
+  soOToDangGui: number;
+  soXeNgungGui: number;
+  soHoCoXeDangGui: number;
+  tongPhaiThuGuiXe: number;
+  tongDoanhThuGuiXe: number;
+  tongConNoGuiXe: number;
+  theoThang: MonthlyParkingRevenueResponse[];
 }
 
 export interface CampaignDonationResponse {

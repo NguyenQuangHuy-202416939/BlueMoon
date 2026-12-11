@@ -92,7 +92,13 @@ export function UpdateFeePriceModal({
 
           <div>
             <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
-              Đơn giá mới (VNĐ) *
+              Đơn giá mới (
+              {feeType.cachTinh === 'THEO_DIEN_TICH'
+                ? 'VNĐ / m² / tháng'
+                : feeType.cachTinh === 'THEO_PHUONG_TIEN'
+                  ? 'VNĐ / xe / tháng'
+                  : 'VNĐ'}
+              ) *
             </label>
             <input
               type="number"

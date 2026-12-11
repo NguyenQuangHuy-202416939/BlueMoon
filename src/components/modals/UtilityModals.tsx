@@ -204,9 +204,8 @@ export function UtilityImportModal({
               Import Excel / CSV thu hộ · Kỳ {kyThu} ({maDT})
             </h3>
             <p className="text-xs text-[#57534E] mt-0.5">
-              Cột chuẩn: <span className="font-mono font-semibold">Mã căn</span>,{' '}
-              <span className="font-mono font-semibold">Loại dịch vụ</span> (DIEN / NUOC / INTERNET),{' '}
-              <span className="font-mono font-semibold">Số tiền</span>, Ghi chú (tùy chọn).
+              Hỗ trợ dạng dọc (<span className="font-mono font-semibold">Mã căn, Loại dịch vụ, Số tiền, Ghi chú</span>)
+              hoặc dạng bảng ngang (<span className="font-mono font-semibold">Mã căn, Điện, Nước, Internet, Ghi chú</span>).
             </p>
           </div>
           <button
@@ -235,7 +234,11 @@ export function UtilityImportModal({
                 id="utility-import-file"
                 type="file"
                 accept=".xlsx,.xls,.csv"
-                onChange={(e) => void handleFilePreview(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  e.target.value = '';
+                  void handleFilePreview(f);
+                }}
                 className="block text-xs text-[#44403C] file:mr-3 file:rounded-lg file:border-0 file:bg-[#0B3B3C] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-[#124E4F] cursor-pointer"
               />
               {selectedFile && (

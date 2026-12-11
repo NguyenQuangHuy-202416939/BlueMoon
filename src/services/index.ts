@@ -4,6 +4,7 @@ export { adminAccountService } from './adminAccountService';
 export { apartmentService } from './apartmentService';
 export { residentService } from './residentService';
 export { temporaryResidenceService } from './temporaryResidenceService';
+export { vehicleService } from './vehicleService';
 export { feeService } from './feeService';
 export { paymentService } from './paymentService';
 export { statisticsService } from './statisticsService';
