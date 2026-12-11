@@ -10,4 +10,7 @@ public interface PhuongTienRepository extends JpaRepository<PhuongTien, String> 
     List<PhuongTien> findByTrangThai(String trangThai);
 
     List<PhuongTien> findByMaHGDOrderByNgayBatDauGuiDescMaPhuongTienDesc(String maHGD);
+
+    List<PhuongTien> findByMaHGDAndLoaiXeAndTrangThaiOrderByMaPhuongTienAsc(
+            String maHGD, String loaiXe, String trangThai);
 }

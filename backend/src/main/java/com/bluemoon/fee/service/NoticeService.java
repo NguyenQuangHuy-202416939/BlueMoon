@@ -119,6 +119,7 @@ public class NoticeService {
         return switch (cachTinh) {
             case "THEO_DIEN_TICH" -> "m²";
             case "THEO_PHUONG_TIEN" -> "chiếc";
+            case "THU_HO" -> "kỳ";
             case "THEO_CHI_SO", "CHI_SO_DONG_HO" -> "chỉ số";
             case "CO_DINH" -> "hộ";
             default -> null;

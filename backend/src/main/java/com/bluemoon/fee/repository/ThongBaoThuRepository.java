@@ -8,12 +8,15 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 public interface ThongBaoThuRepository extends JpaRepository<ThongBaoThu, String> {
     @Query("SELECT t.maHGD FROM ThongBaoThu t WHERE t.dotThu.maDT = :maDT")
     Set<String> findMaHGDByDotThu(@Param("maDT") String maDT);
+
+    List<ThongBaoThu> findByDotThu_MaDT(String maDT);
 
     @Query(value = """
     SELECT t.maTB AS maTB, d.maDT AS maDT, d.kyThu AS kyThu, d.nam AS nam, d.thang AS thang, t.maHGD AS maHGD,

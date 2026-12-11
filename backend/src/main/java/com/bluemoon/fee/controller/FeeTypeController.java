@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 import com.bluemoon.fee.dto.CreateFeeTypeRequest;
+import com.bluemoon.fee.dto.CreateUtilityFeeTypeRequest;
 import org.springframework.http.HttpStatus;
 
 @RestController
@@ -33,5 +34,11 @@ public class FeeTypeController {
     @ResponseStatus(HttpStatus.CREATED)
     public LoaiKhoanThuResponse create(@Valid @RequestBody CreateFeeTypeRequest request) {
         return feeTypeService.createVoluntary(request);
+    }
+
+    @PostMapping("/utilities")
+    @ResponseStatus(HttpStatus.CREATED)
+    public LoaiKhoanThuResponse createUtility(@Valid @RequestBody CreateUtilityFeeTypeRequest request) {
+        return feeTypeService.createUtilityType(request);
     }
 }
