@@ -64,6 +64,14 @@ public interface KhoanPhaiThuRepository extends JpaRepository<KhoanPhaiThu, Long
 
     List<KhoanPhaiThu> findByThongBaoThu_MaTBOrderByMaKPTAsc(String maTB);
 
+    @Query("""
+        SELECT k FROM KhoanPhaiThu k
+        JOIN FETCH k.thongBaoThu tb
+        JOIN FETCH k.loaiKhoanThu l
+        WHERE tb.dotThu.maDT = :maDT
+    """)
+    List<KhoanPhaiThu> findByDotThuMaDTWithNoticeAndType(@Param("maDT") String maDT);
+
         // Các dòng BAT_BUOC còn nợ của một hộ, đúng thứ tự gạch nợ: kỳ cũ nhất trước, cùng kỳ theo ThuTuGachNo
     @Query("""
         SELECT k FROM KhoanPhaiThu k

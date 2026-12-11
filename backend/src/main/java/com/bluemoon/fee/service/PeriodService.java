@@ -99,12 +99,13 @@ public class PeriodService {
                 KhoanPhaiThu k = new KhoanPhaiThu();
                 k.setThongBaoThu(tb);
                 k.setLoaiKhoanThu(l.loai());
+                k.setMaPhuongTien(l.fee().maPhuongTien());
                 k.setSoLuong(l.fee().soLuong());
                 k.setDonGia(l.fee().donGia());          // chụp đơn giá lúc tạo
                 k.setThanhTien(l.fee().thanhTien());
                 k.setDaThanhToan(BigDecimal.ZERO);
                 k.setTrangThai("CHUA_NOP");
-                k.setMoTa(l.loai().getTenLKT() + " tháng " + dot.getKyThu());
+                k.setMoTa(buildLineDescription(l.loai(), l.fee(), dot));
                 rows.add(k);
             }
             khoanPhaiThuRepository.saveAll(rows);
@@ -185,10 +186,13 @@ public class PeriodService {
 
             List<Line> lines = new ArrayList<>();
             for (LoaiKhoanThu l : loais) {
-                // loại chưa có calculator (vd xe, điện nước ở v1.0) thì bỏ qua
                 calculatorRegistry.find(l.getCachTinh()).ifPresent(calc -> {
-                    FeeLine fee = calc.tinh(ho, priceService.getDonGia(l, null));
-                    if (fee.thanhTien().signum() > 0) lines.add(new Line(l, fee));
+                    BigDecimal donGia = priceService.getDonGia(l, null);
+                    for (FeeLine fee : calc.tinhNhieu(ho, l, donGia, dot)) {
+                        if (fee.thanhTien() != null && fee.thanhTien().signum() > 0) {
+                            lines.add(new Line(l, fee));
+                        }
+                    }
                 });
             }
             BigDecimal phatSinh = lines.stream().map(x -> x.fee().thanhTien())
@@ -198,6 +202,14 @@ public class PeriodService {
             items.add(new HoPlan(ho, lines, phatSinh, no));
         }
         return new Plans(items, boQua);
+    }
+
+    private static String buildLineDescription(LoaiKhoanThu loai, FeeLine fee, DotThu dot) {
+        String base = loai.getTenLKT();
+        if (fee.moTaBoSung() != null && !fee.moTaBoSung().isBlank()) {
+            base = base + " (" + fee.moTaBoSung().trim() + ")";
+        }
+        return base + " tháng " + dot.getKyThu();
     }
 
     private GenerateResultResponse summarize(String maDT, Plans plans) {
