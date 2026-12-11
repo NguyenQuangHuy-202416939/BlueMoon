@@ -29,6 +29,8 @@ import {
   PeriodGenerateModal,
   UpdateFeePriceModal,
 } from './modals/FeeModals';
+import { CreateUtilityFeeTypeModal } from './modals/UtilityModals';
+import { UtilityBillingPanel } from './UtilityBillingPanel';
 import { ConfirmModal } from './ui/ConfirmModal';
 import { EmptyState } from './ui/EmptyState';
 import { Skeleton, TableSkeletonRows } from './ui/Skeleton';
@@ -38,7 +40,7 @@ interface FeesSectionProps {
   canEdit: boolean;
 }
 
-type ActiveTab = 'notices' | 'periods' | 'types' | 'campaigns';
+type ActiveTab = 'notices' | 'periods' | 'utilities' | 'types' | 'campaigns';
 type NoticeStatusFilter = '' | TrangThaiThongBao;
 
 export function FeesSection({ canEdit }: FeesSectionProps) {
@@ -62,6 +64,7 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
 
   const [editingPrice, setEditingPrice] = useState<LoaiKhoanThuResponse | null>(null);
   const [createTypeOpen, setCreateTypeOpen] = useState(false);
+  const [createUtilityTypeOpen, setCreateUtilityTypeOpen] = useState(false);
   const [createCampaignOpen, setCreateCampaignOpen] = useState(false);
   const [createPeriodOpen, setCreatePeriodOpen] = useState(false);
   const [generateModal, setGenerateModal] = useState<{ open: boolean; maDT?: string }>({
@@ -399,6 +402,7 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
           [
             { id: 'notices', label: `Thông báo thu (${totalNotices})` },
             { id: 'periods', label: `Kỳ thu tháng (${createdPeriods.length})` },
+            { id: 'utilities', label: 'Thu hộ (Điện · Nước · Internet)' },
             { id: 'types', label: `Loại khoản thu (${feeTypes.length})` },
             { id: 'campaigns', label: `Đợt đóng góp (${campaigns.length})` },
           ] as const
@@ -799,16 +803,40 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
         </section>
       )}
 
-      {/* Tab 2: Fee Types */}
+      {/* Tab 2: Utility Billing (Điện, Nước, Internet) */}
+      {activeTab === 'utilities' && (
+        <UtilityBillingPanel
+          canEdit={canEdit}
+          periods={createdPeriods}
+          initialMaDT={noticeMaDT || undefined}
+          onNoticesUpdated={() => {
+            void loadBaseData();
+            void loadNotices();
+          }}
+        />
+      )}
+
+      {/* Tab 3: Fee Types */}
       {activeTab === 'types' && (
         <section className="rounded-2xl overflow-hidden border border-[#D8CFC0] bg-[#FCFBF8]">
           <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-5 py-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-[#092E2F]">Danh mục Loại khoản thu</h3>
               <p className="text-xs text-[#57534E]">
-                Khoản bắt buộc hàng tháng dùng đơn giá hiện hành khi tạo thông báo mới; khoản ngừng là hạng mục mở rộng v2.0.
+                Khoản bắt buộc có đơn giá cố định (dịch vụ, quản lý, gửi xe) sửa được giá; khoản thu hộ (điện, nước, internet) thu theo thông báo hàng tháng.
               </p>
             </div>
+            {canEdit && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateUtilityTypeOpen(true)}
+                  className="rounded-xl bg-[#0B3B3C] hover:bg-[#124E4F] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer transition-colors"
+                >
+                  + Tạo loại thu hộ
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto">
@@ -862,7 +890,11 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
                         </div>
                       </td>
                       <td className="px-3 py-3.5 text-right font-mono text-xs font-bold text-[#092E2F] whitespace-nowrap">
-                        {ft.loaiThu === 'BAT_BUOC' ? formatVnd(ft.donGia) : 'Tùy tâm'}
+                        {ft.loaiThu === 'TU_NGUYEN'
+                          ? 'Tùy tâm'
+                          : ft.cachTinh === 'THU_HO' || ft.cachTinh === 'THEO_CHI_SO'
+                            ? 'Theo thông báo'
+                            : formatVnd(ft.donGia)}
                       </td>
                       <td className="px-3 py-3.5 whitespace-nowrap">
                         <span
@@ -875,7 +907,9 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
                       </td>
                       {canEdit && (
                         <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                          {ft.loaiThu === 'BAT_BUOC' ? (
+                          {ft.loaiThu === 'BAT_BUOC' &&
+                          ft.cachTinh !== 'THU_HO' &&
+                          ft.cachTinh !== 'THEO_CHI_SO' ? (
                             <button
                               type="button"
                               onClick={() => setEditingPrice(ft)}
@@ -884,7 +918,9 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
                               Sửa đơn giá
                             </button>
                           ) : (
-                            <span className="text-xs text-[#78716C]">—</span>
+                            <span className="text-xs text-[#78716C]">
+                              {ft.loaiThu === 'BAT_BUOC' ? 'Không cố định' : '—'}
+                            </span>
                           )}
                         </td>
                       )}
@@ -984,6 +1020,17 @@ export function FeesSection({ canEdit }: FeesSectionProps) {
           onClose={() => setCreateTypeOpen(false)}
           onCreated={() => {
             setCreateTypeOpen(false);
+            setActiveTab('types');
+            void loadBaseData();
+          }}
+        />
+      )}
+
+      {createUtilityTypeOpen && canEdit && (
+        <CreateUtilityFeeTypeModal
+          onClose={() => setCreateUtilityTypeOpen(false)}
+          onCreated={() => {
+            setCreateUtilityTypeOpen(false);
             setActiveTab('types');
             void loadBaseData();
           }}

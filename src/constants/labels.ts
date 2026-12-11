@@ -132,7 +132,9 @@ export const LOAI_THU_BADGES: Record<LoaiThu, string> = {
 export const CACH_TINH_LABELS: Record<string, string> = {
   THEO_DIEN_TICH: 'Theo diện tích (m²)',
   THEO_PHUONG_TIEN: 'Theo phương tiện',
+  THU_HO: 'Thu hộ (theo thông báo)',
   CHI_SO_DONG_HO: 'Theo chỉ số đồng hồ',
+  THEO_CHI_SO: 'Theo chỉ số',
   TU_NGUYEN: 'Đóng góp tự nguyện',
   CO_DINH: 'Cố định',
 };
@@ -144,7 +146,7 @@ export const CHU_KY_THU_LABELS: Record<string, string> = {
 
 export const TRANG_THAI_KHOAN_THU_LABELS: Record<TrangThaiKhoanThu, string> = {
   HOAT_DONG: 'Đang áp dụng',
-  NGUNG: 'Ngừng (v2.0)',
+  NGUNG: 'Ngừng áp dụng',
 };
 
 export const TRANG_THAI_KHOAN_THU_BADGES: Record<TrangThaiKhoanThu, string> = {
