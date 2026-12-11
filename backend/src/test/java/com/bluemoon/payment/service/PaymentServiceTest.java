@@ -263,4 +263,37 @@ class PaymentServiceTest {
     void tongBang0_biTuChoi() {
         assertThrows(BusinessException.class, () -> service.collect(thu("0")));
     }
+
+    @Test
+    void gachNoV2_dungThuTuDichVu_QuanLy_XeMay_OTo_Dien_Nuoc_Internet() {
+        ThongBaoThu tb12 = tb("TB12", 12);
+        KhoanPhaiThu dv = kpt(101, tb12, loai("Phí dịch vụ", 1), "100000");
+        KhoanPhaiThu ql = kpt(102, tb12, loai("Phí quản lý", 2), "100000");
+        KhoanPhaiThu xm = kpt(103, tb12, loai("Phí gửi xe máy", 3), "70000");
+        KhoanPhaiThu oto = kpt(104, tb12, loai("Phí gửi ô tô", 4), "1200000");
+        KhoanPhaiThu dien = kpt(105, tb12, loai("Tiền điện thu hộ", 5), "350000");
+        KhoanPhaiThu nuoc = kpt(106, tb12, loai("Tiền nước thu hộ", 6), "120000");
+        KhoanPhaiThu net = kpt(107, tb12, loai("Tiền internet thu hộ", 7), "220000");
+
+        // Cố ý đảo lộn thứ tự trả về từ DB
+        List<KhoanPhaiThu> shuffled = List.of(net, dien, oto, dv, nuoc, xm, ql);
+        when(kptRepo.findConNoByHoForUpdate("HGD001")).thenReturn(shuffled);
+        when(kptRepo.findByThongBaoThu_MaTBOrderByMaKPTAsc("TB12")).thenReturn(shuffled);
+
+        // Nộp 1.900.000 đ -> trả đủ DV(100k)+QL(100k)+XM(70k)+OTO(1200k)+DIEN(350k) = 1.820.000,
+        // còn 80.000 gạch vào NUOC (còn nợ 40.000), INTERNET chưa đụng tới (còn nợ 220.000).
+        PaymentResponse r = service.collect(thu("1900000"));
+
+        assertEquals(6, r.cacDong().size());
+        assertEquals(101L, r.cacDong().get(0).maKPT());
+        assertEquals(102L, r.cacDong().get(1).maKPT());
+        assertEquals(103L, r.cacDong().get(2).maKPT());
+        assertEquals(104L, r.cacDong().get(3).maKPT());
+        assertEquals(105L, r.cacDong().get(4).maKPT());
+        assertEquals(106L, r.cacDong().get(5).maKPT());
+        assertEquals(0, bd("80000").compareTo(r.cacDong().get(5).soTienGach()));
+        assertEquals(0, bd("40000").compareTo(r.cacDong().get(5).conNoSau()));
+        assertEquals(0, bd("260000").compareTo(r.noConLaiSauThu()));
+        assertEquals("CON_THIEU", tb12.getTrangThai());
+    }
 }

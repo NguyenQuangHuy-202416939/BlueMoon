@@ -269,4 +269,103 @@ class UtilityServiceTest {
         assertEquals(0, new BigDecimal("400000").compareTo(lines.get(0).thanhTien()));
         assertEquals("160 kWh", lines.get(0).moTaBoSung());
     }
+
+    @Test
+    void previewImportCsvWideFormat_hoTroBangNgangDienNuocInternet() {
+        when(canHoRepo.findAll()).thenReturn(List.of(canHo("CH0501", "501")));
+        when(kptRepo.findByDotThuMaDTWithNoticeAndType("DT202612")).thenReturn(List.of());
+
+        String csv = """
+                Mã căn,Điện,Nước,Internet,Ghi chú
+                501,350000,120000,-10000,Tháng 12
+                999,100000,,,Căn không tồn tại
+                """;
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "thuho-ngang.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+
+        UtilityImportPreviewResponse preview = service.previewImport("DT202612", file);
+
+        assertEquals(4, preview.totalRows());
+        assertEquals(2, preview.validCount());
+        assertEquals(2, preview.errorCount());
+        assertTrue(preview.rows().get(0).valid());
+        assertEquals("LKT_DIEN", preview.rows().get(0).maLKT());
+        assertTrue(preview.rows().get(1).valid());
+        assertEquals("LKT_NUOC", preview.rows().get(1).maLKT());
+        assertFalse(preview.rows().get(2).valid());
+        assertTrue(preview.rows().get(2).errorMessage().contains("âm"));
+        assertFalse(preview.rows().get(3).valid());
+        assertTrue(preview.rows().get(3).errorMessage().contains("không tồn tại"));
+    }
+
+    @Test
+    void saveBatchVaPreviewImport_chanSuaSoTienKhoanDaThanhToan() {
+        ThongBaoThu tb = new ThongBaoThu();
+        tb.setMaTB("TB_DT202612_HGD001");
+        tb.setDotThu(dot12);
+        tb.setMaHGD("HGD001");
+
+        KhoanPhaiThu paidDien = new KhoanPhaiThu();
+        paidDien.setMaKPT(10L);
+        paidDien.setThongBaoThu(tb);
+        paidDien.setLoaiKhoanThu(lktDien);
+        paidDien.setThanhTien(new BigDecimal("350000"));
+        paidDien.setDaThanhToan(new BigDecimal("350000"));
+
+        when(kptRepo.findByDotThuMaDTWithNoticeAndType("DT202612")).thenReturn(List.of(paidDien));
+        when(thuHoRepo.findByDotThuMaDT("DT202612")).thenReturn(List.of());
+        when(canHoRepo.findAll()).thenReturn(List.of(canHo("CH0501", "501")));
+
+        UtilityBatchSaveRequest req = new UtilityBatchSaveRequest(List.of(
+                new UtilityEntryItemRequest("HGD001", "LKT_DIEN", new BigDecimal("400000"), null)
+        ));
+        assertThrows(BusinessException.class, () -> service.saveBatch("DT202612", req));
+
+        String csv = """
+                Mã căn,Loại dịch vụ,Số tiền
+                501,DIEN,400000
+                """;
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "thuho.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+        UtilityImportPreviewResponse preview = service.previewImport("DT202612", file);
+        assertEquals(1, preview.errorCount());
+        assertTrue(preview.rows().get(0).errorMessage().contains("đã phát sinh thanh toán"));
+    }
+
+    @Test
+    void previewApply_khongBaoCapNhatGiaKhiMoTaTrungDinhDangPeriodService() {
+        ThongBaoThu tb = new ThongBaoThu();
+        tb.setMaTB("TB_DT202612_HGD001");
+        tb.setDotThu(dot12);
+        tb.setMaHGD("HGD001");
+        tb.setTienPhatSinhKyNay(new BigDecimal("350000"));
+        tb.setNoCuTonDong(BigDecimal.ZERO);
+        tb.setTongSoTien(new BigDecimal("350000"));
+        tb.setTrangThai("CHUA_THANH_TOAN");
+
+        KhoanPhaiThu generatedDien = new KhoanPhaiThu();
+        generatedDien.setMaKPT(11L);
+        generatedDien.setThongBaoThu(tb);
+        generatedDien.setLoaiKhoanThu(lktDien);
+        generatedDien.setThanhTien(new BigDecimal("350000"));
+        generatedDien.setDaThanhToan(BigDecimal.ZERO);
+        generatedDien.setMoTa("Tiền điện thu hộ (140 kWh) tháng 12/2026");
+
+        ThuHoHangThang dienEntry = new ThuHoHangThang();
+        dienEntry.setDotThu(dot12);
+        dienEntry.setMaHGD("HGD001");
+        dienEntry.setLoaiKhoanThu(lktDien);
+        dienEntry.setSoTien(new BigDecimal("350000"));
+        dienEntry.setGhiChu("140 kWh");
+
+        when(thuHoRepo.findByDotThuMaDT("DT202612")).thenReturn(List.of(dienEntry));
+        when(tbRepo.findByDotThu_MaDT("DT202612")).thenReturn(List.of(tb));
+        when(kptRepo.findByDotThuMaDTWithNoticeAndType("DT202612")).thenReturn(List.of(generatedDien));
+
+        UtilityApplyResultResponse preview = service.previewApplyToNotices("DT202612");
+        assertEquals(0, preview.soThongBaoBoSung());
+        assertEquals(0, preview.soDongThemMoi());
+        assertEquals(0, preview.soDongCapNhat());
+        assertEquals(0, preview.soDongXoa());
+    }
 }

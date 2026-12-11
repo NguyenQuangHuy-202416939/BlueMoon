@@ -58,18 +58,18 @@ public final class ReceiptPdfGenerator {
             doc.add(line("Hình thức: ", hinhThuc(d.hinhThucTT()), fBold, fNormal));
             doc.add(new Paragraph(" ", fSmall));
 
-            // Bảng phí đã thu
+            // Bảng phí đã thu (#27: hiển thị chi tiết biển số xe & dịch vụ thu hộ)
             if (!d.cacDong().isEmpty()) {
                 doc.add(new Paragraph("Các khoản phí đã thu", fBold));
-                PdfPTable t = new PdfPTable(new float[] {2f, 5f, 3f});
+                PdfPTable t = new PdfPTable(new float[] {1.8f, 5.4f, 2.8f});
                 t.setWidthPercentage(100);
                 t.setSpacingBefore(4);
                 t.addCell(cell("Kỳ", fBold, Element.ALIGN_LEFT, Rectangle.BOX));
-                t.addCell(cell("Khoản thu", fBold, Element.ALIGN_LEFT, Rectangle.BOX));
+                t.addCell(cell("Khoản thu / Chi tiết", fBold, Element.ALIGN_LEFT, Rectangle.BOX));
                 t.addCell(cell("Số tiền", fBold, Element.ALIGN_RIGHT, Rectangle.BOX));
                 for (ReceiptData.Line l : d.cacDong()) {
                     t.addCell(cell(nz(l.kyThu()), fNormal, Element.ALIGN_LEFT, Rectangle.BOX));
-                    t.addCell(cell(nz(l.tenKhoan()), fNormal, Element.ALIGN_LEFT, Rectangle.BOX));
+                    t.addCell(cell(formatLineLabel(l), fNormal, Element.ALIGN_LEFT, Rectangle.BOX));
                     t.addCell(cell(tien(l.soTien()), fNormal, Element.ALIGN_RIGHT, Rectangle.BOX));
                 }
                 doc.add(t);
@@ -92,11 +92,24 @@ public final class ReceiptPdfGenerator {
                 doc.add(new Paragraph(" ", fSmall));
             }
 
-            // Tổng kết
+            // Tổng kết (tách rõ phí BQT và tiền thu hộ nếu phiếu có khoản thu hộ)
+            BigDecimal tongThuHo = d.cacDong().stream()
+                    .filter(ReceiptData.Line::laThuHo)
+                    .map(l -> l.soTien() == null ? BigDecimal.ZERO : l.soTien())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal tongPhiBqt = (d.tongPhi() == null ? BigDecimal.ZERO : d.tongPhi()).subtract(tongThuHo);
+
             PdfPTable tong = new PdfPTable(new float[] {7f, 3f});
             tong.setWidthPercentage(100);
-            tong.addCell(cell("Tiền phí", fNormal, Element.ALIGN_LEFT, Rectangle.NO_BORDER));
-            tong.addCell(cell(tien(d.tongPhi()), fNormal, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
+            if (tongThuHo.signum() > 0) {
+                tong.addCell(cell("Phí quản lý, dịch vụ & gửi xe (BQT)", fNormal, Element.ALIGN_LEFT, Rectangle.NO_BORDER));
+                tong.addCell(cell(tien(tongPhiBqt), fNormal, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
+                tong.addCell(cell("Tiền thu hộ dịch vụ (điện, nước, internet)", fNormal, Element.ALIGN_LEFT, Rectangle.NO_BORDER));
+                tong.addCell(cell(tien(tongThuHo), fNormal, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
+            } else {
+                tong.addCell(cell("Tiền phí", fNormal, Element.ALIGN_LEFT, Rectangle.NO_BORDER));
+                tong.addCell(cell(tien(d.tongPhi()), fNormal, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
+            }
             tong.addCell(cell("Tiền đóng góp", fNormal, Element.ALIGN_LEFT, Rectangle.NO_BORDER));
             tong.addCell(cell(tien(d.tongGop()), fNormal, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
             tong.addCell(cell("TỔNG THỰC NHẬN", fBold, Element.ALIGN_LEFT, Rectangle.TOP));
@@ -173,6 +186,23 @@ public final class ReceiptPdfGenerator {
         if ("TIEN_MAT".equals(v)) return "Tiền mặt";
         if ("CHUYEN_KHOAN".equals(v)) return "Chuyển khoản";
         return nz(v);
+    }
+
+    static String formatLineLabel(ReceiptData.Line l) {
+        StringBuilder sb = new StringBuilder(nz(l.tenKhoan()));
+        if (l.bienSoXe() != null && !l.bienSoXe().isBlank()) {
+            sb.append(" - BS: ").append(l.bienSoXe().trim());
+        } else if (l.laThuHo()) {
+            String lower = sb.toString().toLowerCase(Locale.ROOT);
+            if (!lower.contains("thu hộ") && !lower.contains("thu ho")) {
+                sb.append(" (Thu hộ)");
+            }
+            if (l.chiTiet() != null && !l.chiTiet().isBlank()
+                    && !l.chiTiet().equalsIgnoreCase(nz(l.tenKhoan()))) {
+                sb.append(" - ").append(l.chiTiet().trim());
+            }
+        }
+        return sb.toString();
     }
 
     private static String nz(String s) {

@@ -2,6 +2,7 @@ package com.bluemoon.statistics.controller;
 
 import com.bluemoon.statistics.dto.CampaignDonationResponse;
 import com.bluemoon.statistics.dto.DebtorHouseholdResponse;
+import com.bluemoon.statistics.dto.ParkingStatsResponse;
 import com.bluemoon.statistics.dto.StatisticsDashboardResponse;
 import com.bluemoon.statistics.service.StatisticsService;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,13 @@ public class StatisticsController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay) {
         return statisticsService.getDashboard(tuNgay, denNgay);
+    }
+
+    @GetMapping("/parking")
+    public ParkingStatsResponse parkingStats(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate tuNgay,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate denNgay) {
+        return statisticsService.getParkingStats(tuNgay, denNgay);
     }
 
     @GetMapping("/debtors")

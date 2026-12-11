@@ -15,14 +15,19 @@ import com.bluemoon.resident.entity.NhanKhauHoGiaDinh;
 import com.bluemoon.resident.repository.HoGiaDinhRepository;
 import com.bluemoon.resident.repository.NhanKhauHoGiaDinhRepository;
 import com.bluemoon.statistics.dto.*;
+import com.bluemoon.statistics.dto.DebtorHouseholdResponse.DebtorFeeBreakdown;
 import com.bluemoon.statistics.repository.StatisticsQueryRepository;
 import com.bluemoon.statistics.repository.StatisticsQueryRepository.*;
+import com.bluemoon.vehicle.entity.PhuongTien;
+import com.bluemoon.vehicle.repository.PhuongTienRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -45,12 +50,17 @@ public class StatisticsService {
     private static final int RECENT_PAYMENT_LIMIT = 15;
     private static final Comparator<Integer> NULLS_LAST = Comparator.nullsLast(Comparator.naturalOrder());
 
+    private static final String NHOM_DOANH_THU_BQT = "DOANH_THU_BQT";
+    private static final String NHOM_THU_HO = "THU_HO";
+    private static final String NHOM_TU_NGUYEN = "TU_NGUYEN";
+
     private final StatisticsQueryRepository queryRepository;
     private final LoaiKhoanThuRepository loaiKhoanThuRepository;
     private final DotThuRepository dotThuRepository;
     private final HoGiaDinhRepository hoGiaDinhRepository;
     private final NhanKhauHoGiaDinhRepository nhanKhauHoGiaDinhRepository;
     private final ThanhVienBQTRepository thanhVienBQTRepository;
+    private final PhuongTienRepository phuongTienRepository;
 
     public StatisticsDashboardResponse getDashboard(LocalDate tuNgay, LocalDate denNgay) {
         validateDateRange(tuNgay, denNgay);
@@ -194,8 +204,16 @@ public class StatisticsService {
                 .toList();
 
         List<FeeTypeStatResponse> thuTheoKhoan = new ArrayList<>();
+        BigDecimal tongDoanhThuBQT = BigDecimal.ZERO;
+        BigDecimal tongThuHo = BigDecimal.ZERO;
+        BigDecimal tongPhaiThuBQT = BigDecimal.ZERO;
+        BigDecimal tongNoBQT = BigDecimal.ZERO;
+        BigDecimal tongPhaiThuHo = BigDecimal.ZERO;
+        BigDecimal tongNoThuHo = BigDecimal.ZERO;
+
         for (LoaiKhoanThu l : sortedTypes) {
             boolean batBuoc = "BAT_BUOC".equals(l.getLoaiThu());
+            String nhom = resolveFeeGroup(l.getLoaiThu(), l.getCachTinh());
             BigDecimal[] rec = receivableTotalsByType.get(l.getMaLKT());
             BigDecimal phaiThu = batBuoc && rec != null ? rec[0] : BigDecimal.ZERO;
             BigDecimal conNo = batBuoc && rec != null ? rec[1] : BigDecimal.ZERO;
@@ -203,16 +221,26 @@ public class StatisticsService {
                     ? mandatoryCollectedByType.getOrDefault(l.getMaLKT(), BigDecimal.ZERO)
                     : voluntaryCollectedByType.getOrDefault(l.getMaLKT(), BigDecimal.ZERO);
 
+            if (NHOM_THU_HO.equals(nhom)) {
+                tongThuHo = tongThuHo.add(daThu);
+                tongPhaiThuHo = tongPhaiThuHo.add(phaiThu);
+                tongNoThuHo = tongNoThuHo.add(conNo);
+            } else if (NHOM_DOANH_THU_BQT.equals(nhom)) {
+                tongDoanhThuBQT = tongDoanhThuBQT.add(daThu);
+                tongPhaiThuBQT = tongPhaiThuBQT.add(phaiThu);
+                tongNoBQT = tongNoBQT.add(conNo);
+            }
+
             if ("HOAT_DONG".equals(l.getTrangThai())
                     || phaiThu.signum() > 0 || daThu.signum() > 0 || conNo.signum() > 0) {
                 thuTheoKhoan.add(new FeeTypeStatResponse(
-                        l.getMaLKT(), l.getTenLKT(), l.getLoaiThu(), l.getTrangThai(),
+                        l.getMaLKT(), l.getTenLKT(), l.getLoaiThu(), l.getCachTinh(), nhom, l.getTrangThai(),
                         phaiThu, daThu, conNo));
             }
         }
         if (orphanVoluntary.signum() > 0) {
             thuTheoKhoan.add(new FeeTypeStatResponse(
-                    "QUY_KHAC", "Đóng góp tự nguyện khác", "TU_NGUYEN", "HOAT_DONG",
+                    "QUY_KHAC", "Đóng góp tự nguyện khác", "TU_NGUYEN", "TU_NGUYEN", NHOM_TU_NGUYEN, "HOAT_DONG",
                     BigDecimal.ZERO, orphanVoluntary, BigDecimal.ZERO));
         }
 
@@ -269,10 +297,126 @@ public class StatisticsService {
 
         return new StatisticsDashboardResponse(
                 tuNgay, denNgay,
-                tongThu, tongThuPhiBatBuoc, tongThuDongGop,
-                tongPhaiThu, tongNo,
+                tongThu, tongThuPhiBatBuoc, tongDoanhThuBQT, tongThuHo, tongThuDongGop,
+                tongPhaiThu, tongPhaiThuBQT, tongPhaiThuHo,
+                tongNo, tongNoBQT, tongNoThuHo,
                 soPhieuThu, soHoDangO, soHoConNo,
                 thuTheoKhoan, theoKy, theoDotDongGop, phieuThuGanDay);
+    }
+
+    /**
+     * #30: Thống kê số xe đang gửi và doanh thu phí gửi xe máy / ô tô theo từng tháng.
+     */
+    public ParkingStatsResponse getParkingStats(LocalDate tuNgay, LocalDate denNgay) {
+        validateDateRange(tuNgay, denNgay);
+        boolean hasDateFilter = tuNgay != null || denNgay != null;
+        LocalDateTime denLuc = toExclusiveEndDateTime(denNgay);
+
+        List<PhuongTien> allVehicles = phuongTienRepository.findAll();
+        long soXeMayDangGui = 0L;
+        long soOToDangGui = 0L;
+        long soXeNgungGui = 0L;
+        Set<String> householdsWithActiveVehicle = new HashSet<>();
+
+        for (PhuongTien pt : allVehicles) {
+            if ("DANG_GUI".equals(pt.getTrangThai())) {
+                if (pt.getMaHGD() != null) {
+                    householdsWithActiveVehicle.add(pt.getMaHGD());
+                }
+                if ("XE_MAY".equals(pt.getLoaiXe())) {
+                    soXeMayDangGui++;
+                } else if ("O_TO".equals(pt.getLoaiXe())) {
+                    soOToDangGui++;
+                }
+            } else {
+                soXeNgungGui++;
+            }
+        }
+        long tongXeDangGui = soXeMayDangGui + soOToDangGui;
+
+        List<ParkingLineRow> parkingLines = queryRepository.findParkingLinesInPeriodRange(tuNgay, denNgay);
+        Map<Long, BigDecimal> paidBeforeByKpt = (hasDateFilter && denNgay != null)
+                ? queryRepository.sumParkingPaidByKptBefore(tuNgay, denNgay, denLuc).stream()
+                        .collect(Collectors.toMap(PaidByKptRow::getMaKPT, r -> nz(r.getTongDaTra())))
+                : Map.of();
+
+        class MonthAcc {
+            final String maDT;
+            final String kyThu;
+            final Integer thang;
+            final Integer nam;
+            long soXeMay;
+            long soOTo;
+            BigDecimal phaiThuXeMay = BigDecimal.ZERO;
+            BigDecimal doanhThuXeMay = BigDecimal.ZERO;
+            BigDecimal phaiThuOTo = BigDecimal.ZERO;
+            BigDecimal doanhThuOTo = BigDecimal.ZERO;
+            BigDecimal tongPhaiThu = BigDecimal.ZERO;
+            BigDecimal tongDoanhThu = BigDecimal.ZERO;
+            BigDecimal tongConNo = BigDecimal.ZERO;
+
+            MonthAcc(String maDT, String kyThu, Integer thang, Integer nam) {
+                this.maDT = maDT;
+                this.kyThu = kyThu;
+                this.thang = thang;
+                this.nam = nam;
+            }
+        }
+
+        Map<String, MonthAcc> byPeriod = new LinkedHashMap<>();
+        BigDecimal tongPhaiThuGuiXe = BigDecimal.ZERO;
+        BigDecimal tongDoanhThuGuiXe = BigDecimal.ZERO;
+        BigDecimal tongConNoGuiXe = BigDecimal.ZERO;
+
+        for (ParkingLineRow line : parkingLines) {
+            BigDecimal thanhTien = nz(line.getThanhTien());
+            BigDecimal daThu = (hasDateFilter && denNgay != null)
+                    ? paidBeforeByKpt.getOrDefault(line.getMaKPT(), BigDecimal.ZERO)
+                    : nz(line.getDaThanhToan());
+            if (daThu.compareTo(thanhTien) > 0) {
+                daThu = thanhTien;
+            }
+            BigDecimal conNo = thanhTien.subtract(daThu).max(BigDecimal.ZERO);
+
+            MonthAcc acc = byPeriod.computeIfAbsent(line.getMaDT(),
+                    k -> new MonthAcc(line.getMaDT(), line.getKyThu(), line.getThang(), line.getNam()));
+            if ("LKT_XEMAY".equals(line.getMaLKT())) {
+                acc.soXeMay++;
+                acc.phaiThuXeMay = acc.phaiThuXeMay.add(thanhTien);
+                acc.doanhThuXeMay = acc.doanhThuXeMay.add(daThu);
+            } else if ("LKT_OTO".equals(line.getMaLKT())) {
+                acc.soOTo++;
+                acc.phaiThuOTo = acc.phaiThuOTo.add(thanhTien);
+                acc.doanhThuOTo = acc.doanhThuOTo.add(daThu);
+            }
+            acc.tongPhaiThu = acc.tongPhaiThu.add(thanhTien);
+            acc.tongDoanhThu = acc.tongDoanhThu.add(daThu);
+            acc.tongConNo = acc.tongConNo.add(conNo);
+
+            tongPhaiThuGuiXe = tongPhaiThuGuiXe.add(thanhTien);
+            tongDoanhThuGuiXe = tongDoanhThuGuiXe.add(daThu);
+            tongConNoGuiXe = tongConNoGuiXe.add(conNo);
+        }
+
+        List<MonthlyParkingRevenueResponse> theoThang = byPeriod.values().stream()
+                .sorted(Comparator
+                        .comparing((MonthAcc a) -> a.nam, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(a -> a.thang, Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(a -> a.maDT))
+                .map(a -> new MonthlyParkingRevenueResponse(
+                        a.maDT, a.kyThu, a.thang, a.nam,
+                        a.soXeMay, a.soOTo,
+                        a.phaiThuXeMay, a.doanhThuXeMay,
+                        a.phaiThuOTo, a.doanhThuOTo,
+                        a.tongPhaiThu, a.tongDoanhThu, a.tongConNo))
+                .toList();
+
+        return new ParkingStatsResponse(
+                tuNgay, denNgay,
+                tongXeDangGui, soXeMayDangGui, soOToDangGui, soXeNgungGui,
+                householdsWithActiveVehicle.size(),
+                tongPhaiThuGuiXe, tongDoanhThuGuiXe, tongConNoGuiXe,
+                theoThang);
     }
 
     /**
@@ -289,9 +433,18 @@ public class StatisticsService {
                                                      LocalDate tuNgay, LocalDate denNgay) {
         validateDateRange(tuNgay, denNgay);
         String cleanMaDT = blankToNull(maDT);
-        List<HouseholdPeriodDebtRow> rows = (tuNgay == null && denNgay == null)
-                ? queryRepository.findNoTheoHoVaKy(cleanMaDT)
-                : buildFilteredDebtRows(cleanMaDT, tuNgay, denNgay);
+        boolean hasDateFilter = tuNgay != null || denNgay != null;
+
+        List<HouseholdPeriodDebtRow> rows;
+        Map<String, List<DebtorFeeBreakdown>> breakdownByHo;
+        if (!hasDateFilter) {
+            rows = queryRepository.findNoTheoHoVaKy(cleanMaDT);
+            breakdownByHo = buildFeeBreakdownsUnfiltered(cleanMaDT);
+        } else {
+            FilteredDebtBundle bundle = buildFilteredDebtBundle(cleanMaDT, tuNgay, denNgay);
+            rows = bundle.periodRows();
+            breakdownByHo = bundle.breakdownByHo();
+        }
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -339,6 +492,8 @@ public class StatisticsService {
                     .distinct()
                     .collect(Collectors.joining(", "));
             int soKhoanConNo = list.stream().mapToInt(r -> (int) r.getSoKhoanConNo()).sum();
+            List<DebtorFeeBreakdown> chiTietKhoanNo = breakdownByHo.getOrDefault(maHGD, List.of());
+            String cacKhoanNo = formatDebtorFeeSummary(chiTietKhoanNo);
             LocalDate hanNopCuNhat = list.stream()
                     .map(HouseholdPeriodDebtRow::getHanNop)
                     .filter(Objects::nonNull)
@@ -348,13 +503,14 @@ public class StatisticsService {
                     .map(r -> nz(r.getConNo()))
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-            if (kw != null && !matchesKeyword(kw, maHGD, tenHo, maCanHo, soCanHo, tenChuHo, sdtChuHo, emailChuHo, cacKyNo)) {
+            if (kw != null && !matchesKeyword(kw, maHGD, tenHo, maCanHo, soCanHo, tenChuHo, sdtChuHo, emailChuHo, cacKyNo, cacKhoanNo)) {
                 continue;
             }
 
             result.add(new DebtorHouseholdResponse(
                     maHGD, tenHo, trangThaiHo, maCanHo, soCanHo, tang,
-                    tenChuHo, sdtChuHo, emailChuHo, soKyNo, cacKyNo, soKhoanConNo, hanNopCuNhat, tongNo));
+                    tenChuHo, sdtChuHo, emailChuHo, soKyNo, cacKyNo, soKhoanConNo,
+                    cacKhoanNo, chiTietKhoanNo, hanNopCuNhat, tongNo));
         }
 
         result.sort(Comparator
@@ -365,7 +521,7 @@ public class StatisticsService {
     }
 
     /**
-     * #17: Xuất danh sách hộ còn nợ ra file Excel (.xlsx), dùng cùng bộ lọc với findDebtors().
+     * #17 & #29: Xuất danh sách hộ còn nợ (gồm cột các khoản còn nợ v2.0) ra file Excel (.xlsx).
      */
     public byte[] exportDebtorsExcel(String maDT, String keyword) {
         return exportDebtorsExcel(maDT, keyword, null, null);
@@ -378,7 +534,7 @@ public class StatisticsService {
                 "STT", "Mã hộ", "Số căn hộ", "Tầng", "Tên hộ gia đình",
                 "Chủ hộ", "Số điện thoại", "Email", "Trạng thái hộ",
                 "Số kỳ nợ", "Các kỳ còn nợ", "Số khoản chưa nộp đủ",
-                "Hạn nộp cũ nhất", "Tổng tiền còn nợ (VNĐ)");
+                "Các khoản còn nợ", "Hạn nộp cũ nhất", "Tổng tiền còn nợ (VNĐ)");
 
         List<List<Object>> rows = new ArrayList<>();
         int stt = 1;
@@ -396,6 +552,7 @@ public class StatisticsService {
                     d.soKyNo(),
                     d.cacKyNo(),
                     d.soKhoanConNo(),
+                    d.cacKhoanNo(),
                     d.hanNopCuNhat(),
                     d.tongNo()));
         }
@@ -506,16 +663,43 @@ public class StatisticsService {
 
     private record PeriodTotals(long soHoPhatHanh, BigDecimal tongPhaiThu, BigDecimal tongDaThu, BigDecimal tongConNo) {}
 
-    private List<HouseholdPeriodDebtRow> buildFilteredDebtRows(String maDT, LocalDate tuNgay, LocalDate denNgay) {
+    private record FilteredDebtBundle(
+            List<HouseholdPeriodDebtRow> periodRows,
+            Map<String, List<DebtorFeeBreakdown>> breakdownByHo) {}
+
+    private Map<String, List<DebtorFeeBreakdown>> buildFeeBreakdownsUnfiltered(String maDT) {
+        List<HouseholdFeeDebtRow> feeRows = queryRepository.findNoTheoHoVaKhoan(maDT);
+        if (feeRows == null || feeRows.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<DebtorFeeBreakdown>> result = new LinkedHashMap<>();
+        for (HouseholdFeeDebtRow r : feeRows) {
+            BigDecimal conNo = nz(r.getConNo());
+            if (conNo.signum() <= 0) {
+                continue;
+            }
+            result.computeIfAbsent(r.getMaHGD(), k -> new ArrayList<>())
+                    .add(new DebtorFeeBreakdown(
+                            r.getMaLKT(),
+                            r.getTenLKT(),
+                            resolveFeeGroup("BAT_BUOC", r.getCachTinh()),
+                            conNo));
+        }
+        return result;
+    }
+
+    private FilteredDebtBundle buildFilteredDebtBundle(String maDT, LocalDate tuNgay, LocalDate denNgay) {
         List<ReceivableLineRow> lines = queryRepository.findReceivableLinesInPeriodRange(tuNgay, denNgay, maDT);
         if (lines.isEmpty()) {
-            return List.of();
+            return new FilteredDebtBundle(List.of(), Map.of());
         }
         LocalDateTime denLuc = toExclusiveEndDateTime(denNgay);
         Map<Long, BigDecimal> paidByKpt = denNgay != null
                 ? queryRepository.sumPaidByKptBefore(tuNgay, denNgay, maDT, denLuc).stream()
                         .collect(Collectors.toMap(PaidByKptRow::getMaKPT, r -> nz(r.getTongDaTra())))
                 : Map.of();
+        Map<String, LoaiKhoanThu> typeById = loaiKhoanThuRepository.findAllByOrderByMaLKTAsc().stream()
+                .collect(Collectors.toMap(LoaiKhoanThu::getMaLKT, Function.identity()));
 
         record GroupKey(String maHGD, String maDT) {}
         class Acc {
@@ -530,6 +714,8 @@ public class StatisticsService {
         }
 
         Map<GroupKey, Acc> grouped = new LinkedHashMap<>();
+        Map<String, Map<String, BigDecimal>> feeDebtByHo = new LinkedHashMap<>();
+
         for (ReceivableLineRow line : lines) {
             BigDecimal thanhTien = nz(line.getThanhTien());
             BigDecimal daThu = denNgay != null
@@ -554,6 +740,10 @@ public class StatisticsService {
             if (line.getHanNop() != null && (acc.hanNop == null || line.getHanNop().isBefore(acc.hanNop))) {
                 acc.hanNop = line.getHanNop();
             }
+            if (line.getMaLKT() != null) {
+                feeDebtByHo.computeIfAbsent(line.getMaHGD(), k -> new LinkedHashMap<>())
+                        .merge(line.getMaLKT(), conNo, BigDecimal::add);
+            }
         }
 
         List<HouseholdPeriodDebtRow> result = new ArrayList<>();
@@ -572,7 +762,47 @@ public class StatisticsService {
                 @Override public BigDecimal getConNo() { return acc.conNo; }
             });
         }
-        return result;
+
+        Map<String, List<DebtorFeeBreakdown>> breakdownByHo = new LinkedHashMap<>();
+        for (Map.Entry<String, Map<String, BigDecimal>> hoEntry : feeDebtByHo.entrySet()) {
+            List<DebtorFeeBreakdown> items = hoEntry.getValue().entrySet().stream()
+                    .sorted(Comparator
+                            .comparing((Map.Entry<String, BigDecimal> e) -> {
+                                LoaiKhoanThu l = typeById.get(e.getKey());
+                                return l != null ? l.getThuTuGachNo() : null;
+                            }, NULLS_LAST)
+                            .thenComparing(Map.Entry::getKey))
+                    .map(e -> {
+                        LoaiKhoanThu l = typeById.get(e.getKey());
+                        String ten = l != null ? l.getTenLKT() : e.getKey();
+                        String nhom = l != null ? resolveFeeGroup(l.getLoaiThu(), l.getCachTinh()) : NHOM_DOANH_THU_BQT;
+                        return new DebtorFeeBreakdown(e.getKey(), ten, nhom, e.getValue());
+                    })
+                    .toList();
+            breakdownByHo.put(hoEntry.getKey(), items);
+        }
+
+        return new FilteredDebtBundle(result, breakdownByHo);
+    }
+
+    static String resolveFeeGroup(String loaiThu, String cachTinh) {
+        if ("TU_NGUYEN".equals(loaiThu)) {
+            return NHOM_TU_NGUYEN;
+        }
+        if ("THU_HO".equals(cachTinh) || "THEO_CHI_SO".equals(cachTinh)) {
+            return NHOM_THU_HO;
+        }
+        return NHOM_DOANH_THU_BQT;
+    }
+
+    private static String formatDebtorFeeSummary(List<DebtorFeeBreakdown> items) {
+        if (items == null || items.isEmpty()) {
+            return "";
+        }
+        DecimalFormat df = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.of("vi", "VN")));
+        return items.stream()
+                .map(i -> i.tenLKT() + " (" + df.format(nz(i.conNo())) + " đ)")
+                .collect(Collectors.joining(", "));
     }
 
     private static void validateDateRange(LocalDate tuNgay, LocalDate denNgay) {

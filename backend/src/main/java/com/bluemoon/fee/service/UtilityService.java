@@ -135,6 +135,7 @@ public class UtilityService {
                         Function.identity(),
                         (a, b) -> a
                 ));
+        Map<String, KhoanPhaiThu> paidUtilityLineByKey = loadPaidUtilityLinesByKey(dot.getMaDT());
 
         String maTV = currentUserService.getMaTV();
         LocalDateTime now = LocalDateTime.now();
@@ -165,6 +166,16 @@ public class UtilityService {
                 throw new BusinessException("Trùng dữ liệu thu hộ cho hộ " + maHGD + " và khoản " + lkt.getTenLKT());
             }
 
+            KhoanPhaiThu paidLine = paidUtilityLineByKey.get(k);
+            if (paidLine != null) {
+                BigDecimal existingAmount = nz(paidLine.getThanhTien()).setScale(0, RoundingMode.HALF_UP);
+                BigDecimal newAmount = soTien.setScale(0, RoundingMode.HALF_UP);
+                if (existingAmount.compareTo(newAmount) != 0) {
+                    throw new BusinessException("Khoản " + lkt.getTenLKT() + " của hộ " + maHGD
+                            + " đã phát sinh thanh toán trên thông báo, không thể đổi số tiền");
+                }
+            }
+
             ThuHoHangThang entity = existingByKey.getOrDefault(k, new ThuHoHangThang());
             entity.setDotThu(dot);
             entity.setMaHGD(maHGD);
@@ -187,7 +198,10 @@ public class UtilityService {
             throw new BusinessException("Vui lòng chọn tệp Excel (.xlsx/.xls) hoặc CSV để xem trước");
         }
 
-        List<RawImportRow> rawRows = parseFile(file);
+        List<LoaiKhoanThu> utilityTypes = loadActiveUtilityTypes();
+        Map<String, LoaiKhoanThu> typeLookup = buildUtilityTypeLookup(utilityTypes);
+
+        List<RawImportRow> rawRows = parseFile(file, typeLookup);
         if (rawRows.isEmpty()) {
             throw new BusinessException("Tệp không có dòng dữ liệu nào");
         }
@@ -208,9 +222,7 @@ public class UtilityService {
                         Function.identity(),
                         (a, b) -> a
                 ));
-
-        List<LoaiKhoanThu> utilityTypes = loadActiveUtilityTypes();
-        Map<String, LoaiKhoanThu> typeLookup = buildUtilityTypeLookup(utilityTypes);
+        Map<String, KhoanPhaiThu> paidUtilityLineByKey = loadPaidUtilityLinesByKey(dot.getMaDT());
 
         List<UtilityImportPreviewRow> previewRows = new ArrayList<>();
         Set<String> seenPairs = new HashSet<>();
@@ -265,6 +277,16 @@ public class UtilityService {
                 String pairKey = key(ho.maHGD(), lkt.getMaLKT());
                 if (!seenPairs.add(pairKey)) {
                     errors.add("Trùng dòng " + lkt.getTenLKT() + " cho căn " + ho.soCanHo() + " trong tệp");
+                } else if (parsedAmount != null) {
+                    KhoanPhaiThu paidLine = paidUtilityLineByKey.get(pairKey);
+                    if (paidLine != null) {
+                        BigDecimal existingAmount = nz(paidLine.getThanhTien()).setScale(0, RoundingMode.HALF_UP);
+                        BigDecimal newAmount = parsedAmount.setScale(0, RoundingMode.HALF_UP);
+                        if (existingAmount.compareTo(newAmount) != 0) {
+                            errors.add("Khoản " + lkt.getTenLKT() + " của căn " + ho.soCanHo()
+                                    + " đã phát sinh thanh toán, không thể đổi số tiền");
+                        }
+                    }
                 }
             }
 
@@ -456,12 +478,16 @@ public class UtilityService {
                                 + " đã phát sinh thanh toán, không thể đổi số tiền");
                     }
                     if (oldAmount.compareTo(amount) != 0) {
-                        existing.setDonGia(amount);
-                        existing.setThanhTien(amount);
+                        if (writeDb) {
+                            existing.setDonGia(amount);
+                            existing.setThanhTien(amount);
+                        }
                         tongTienThuHoBoSung = tongTienThuHoBoSung.add(amount);
                     }
-                    existing.setMoTa(description);
-                    toSaveLines.add(existing);
+                    if (writeDb) {
+                        existing.setMoTa(description);
+                        toSaveLines.add(existing);
+                    }
                     soDongCapNhat++;
                     noticeModified = true;
                 }
@@ -522,9 +548,28 @@ public class UtilityService {
     }
 
     private static String buildUtilityDescription(LoaiKhoanThu lkt, DotThu dot, String ghiChu) {
-        String base = lkt.getTenLKT() + " tháng " + dot.getKyThu();
+        String base = lkt.getTenLKT();
         String note = blankToNull(ghiChu);
-        return note != null ? base + " (" + note + ")" : base;
+        if (note != null) {
+            base = base + " (" + note + ")";
+        }
+        return base + " tháng " + dot.getKyThu();
+    }
+
+    private Map<String, KhoanPhaiThu> loadPaidUtilityLinesByKey(String maDT) {
+        List<KhoanPhaiThu> lines = khoanPhaiThuRepository.findByDotThuMaDTWithNoticeAndType(maDT);
+        if (lines == null || lines.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, KhoanPhaiThu> map = new HashMap<>();
+        for (KhoanPhaiThu k : lines) {
+            if (k.getLoaiKhoanThu() != null
+                    && CACH_TINH_THU_HO.equals(k.getLoaiKhoanThu().getCachTinh())
+                    && nz(k.getDaThanhToan()).signum() > 0) {
+                map.putIfAbsent(key(k.getThongBaoThu().getMaHGD(), k.getLoaiKhoanThu().getMaLKT()), k);
+            }
+        }
+        return map;
     }
 
     private DotThu loadMonthlyPeriodAllowLocked(String maDT) {
@@ -562,20 +607,22 @@ public class UtilityService {
                 .toList();
     }
 
-    private List<RawImportRow> parseFile(MultipartFile file) {
+    private record WideLayout(Map<Integer, String> utilityColumnCodes, Integer noteColIndex) {}
+
+    private List<RawImportRow> parseFile(MultipartFile file, Map<String, LoaiKhoanThu> typeLookup) {
         String name = file.getOriginalFilename() != null
                 ? file.getOriginalFilename().toLowerCase(Locale.ROOT)
                 : "";
         if (name.endsWith(".csv")) {
-            return parseCsv(file);
+            return parseCsv(file, typeLookup);
         }
         if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
-            return parseExcel(file);
+            return parseExcel(file, typeLookup);
         }
         throw new BusinessException("Định dạng tệp không hỗ trợ. Chỉ chấp nhận .xlsx, .xls hoặc .csv");
     }
 
-    private List<RawImportRow> parseExcel(MultipartFile file) {
+    private List<RawImportRow> parseExcel(MultipartFile file, Map<String, LoaiKhoanThu> typeLookup) {
         try (InputStream in = file.getInputStream();
              Workbook workbook = WorkbookFactory.create(in)) {
             if (workbook.getNumberOfSheets() == 0) {
@@ -584,6 +631,8 @@ public class UtilityService {
             Sheet sheet = workbook.getSheetAt(0);
             DataFormatter formatter = new DataFormatter(Locale.ROOT);
             List<RawImportRow> rows = new ArrayList<>();
+            boolean headerChecked = false;
+            WideLayout wideLayout = null;
 
             int firstRow = sheet.getFirstRowNum();
             int lastRow = sheet.getLastRowNum();
@@ -592,18 +641,40 @@ public class UtilityService {
                 if (row == null) {
                     continue;
                 }
-                String c0 = readCellAsString(row.getCell(0), formatter);
-                String c1 = readCellAsString(row.getCell(1), formatter);
-                String c2 = readCellAsString(row.getCell(2), formatter);
-                String c3 = readCellAsString(row.getCell(3), formatter);
-
-                if (c0.isEmpty() && c1.isEmpty() && c2.isEmpty() && c3.isEmpty()) {
+                int maxCols = Math.max(4, row.getLastCellNum());
+                List<String> cols = new ArrayList<>(maxCols);
+                boolean allEmpty = true;
+                for (int c = 0; c < maxCols; c++) {
+                    String val = readCellAsString(row.getCell(c), formatter);
+                    if (!val.isEmpty()) {
+                        allEmpty = false;
+                    }
+                    cols.add(val);
+                }
+                if (allEmpty) {
                     continue;
                 }
-                if (rows.isEmpty() && r == firstRow && isHeaderRow(c0, c1, c2)) {
-                    continue;
+                if (!headerChecked) {
+                    String c0 = cols.size() > 0 ? cols.get(0) : "";
+                    String c1 = cols.size() > 1 ? cols.get(1) : "";
+                    String c2 = cols.size() > 2 ? cols.get(2) : "";
+                    if (isHeaderRow(c0, c1, c2)) {
+                        headerChecked = true;
+                        continue;
+                    }
+                    WideLayout detected = detectWideLayout(cols, typeLookup);
+                    if (detected != null) {
+                        wideLayout = detected;
+                        headerChecked = true;
+                        continue;
+                    }
+                    long nonEmptyCount = cols.stream().filter(s -> !s.isEmpty()).count();
+                    if (nonEmptyCount <= 1) {
+                        continue; // Bỏ qua dòng tiêu đề chung (chỉ có 1 ô) trước dòng tiêu đề cột
+                    }
+                    headerChecked = true;
                 }
-                rows.add(new RawImportRow(r + 1, c0, c1, c2, c3));
+                appendParsedRow(rows, r + 1, cols, wideLayout);
             }
             return rows;
         } catch (IOException | RuntimeException e) {
@@ -611,13 +682,15 @@ public class UtilityService {
         }
     }
 
-    private List<RawImportRow> parseCsv(MultipartFile file) {
+    private List<RawImportRow> parseCsv(MultipartFile file, Map<String, LoaiKhoanThu> typeLookup) {
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
             List<RawImportRow> rows = new ArrayList<>();
             String line;
             int lineNum = 0;
             Character delimiter = null;
+            boolean headerChecked = false;
+            WideLayout wideLayout = null;
 
             while ((line = reader.readLine()) != null) {
                 lineNum++;
@@ -630,23 +703,85 @@ public class UtilityService {
                 if (delimiter == null) {
                     delimiter = detectCsvDelimiter(line);
                 }
-                List<String> cols = splitCsvLine(line, delimiter);
-                String c0 = cols.size() > 0 ? cols.get(0).trim() : "";
-                String c1 = cols.size() > 1 ? cols.get(1).trim() : "";
-                String c2 = cols.size() > 2 ? cols.get(2).trim() : "";
-                String c3 = cols.size() > 3 ? cols.get(3).trim() : "";
-
-                if (c0.isEmpty() && c1.isEmpty() && c2.isEmpty() && c3.isEmpty()) {
+                List<String> cols = splitCsvLine(line, delimiter).stream().map(String::trim).toList();
+                boolean allEmpty = cols.stream().allMatch(String::isEmpty);
+                if (allEmpty) {
                     continue;
                 }
-                if (rows.isEmpty() && isHeaderRow(c0, c1, c2)) {
-                    continue;
+                if (!headerChecked) {
+                    String c0 = cols.size() > 0 ? cols.get(0) : "";
+                    String c1 = cols.size() > 1 ? cols.get(1) : "";
+                    String c2 = cols.size() > 2 ? cols.get(2) : "";
+                    if (isHeaderRow(c0, c1, c2)) {
+                        headerChecked = true;
+                        continue;
+                    }
+                    WideLayout detected = detectWideLayout(cols, typeLookup);
+                    if (detected != null) {
+                        wideLayout = detected;
+                        headerChecked = true;
+                        continue;
+                    }
+                    long nonEmptyCount = cols.stream().filter(s -> !s.isEmpty()).count();
+                    if (nonEmptyCount <= 1) {
+                        continue; // Bỏ qua dòng tiêu đề chung (chỉ có 1 ô) trước dòng tiêu đề cột
+                    }
+                    headerChecked = true;
                 }
-                rows.add(new RawImportRow(lineNum, c0, c1, c2, c3));
+                appendParsedRow(rows, lineNum, cols, wideLayout);
             }
             return rows;
         } catch (IOException e) {
             throw new BusinessException("Không thể đọc tệp CSV: " + e.getMessage());
+        }
+    }
+
+    private static WideLayout detectWideLayout(List<String> headerCols, Map<String, LoaiKhoanThu> typeLookup) {
+        if (headerCols.size() < 2) {
+            return null;
+        }
+        String n0 = normalizeKey(headerCols.get(0));
+        if (!(n0.contains("macan") || n0.contains("canho") || n0.contains("phong"))) {
+            return null;
+        }
+        Map<Integer, String> utilityCols = new LinkedHashMap<>();
+        Integer noteCol = null;
+        for (int i = 1; i < headerCols.size(); i++) {
+            String h = headerCols.get(i);
+            if (h.isEmpty()) {
+                continue;
+            }
+            String norm = normalizeKey(h);
+            if (norm.contains("ghichu") || norm.equals("note") || norm.equals("notes")) {
+                noteCol = i;
+                continue;
+            }
+            LoaiKhoanThu matched = resolveUtilityType(h, typeLookup);
+            if (matched != null) {
+                utilityCols.put(i, matched.getMaLKT());
+            }
+        }
+        return utilityCols.isEmpty() ? null : new WideLayout(utilityCols, noteCol);
+    }
+
+    private static void appendParsedRow(List<RawImportRow> rows, int rowNum, List<String> cols, WideLayout wideLayout) {
+        String c0 = cols.size() > 0 ? cols.get(0) : "";
+        if (wideLayout == null) {
+            String c1 = cols.size() > 1 ? cols.get(1) : "";
+            String c2 = cols.size() > 2 ? cols.get(2) : "";
+            String c3 = cols.size() > 3 ? cols.get(3) : "";
+            rows.add(new RawImportRow(rowNum, c0, c1, c2, c3));
+            return;
+        }
+        String note = (wideLayout.noteColIndex() != null && wideLayout.noteColIndex() < cols.size())
+                ? cols.get(wideLayout.noteColIndex())
+                : "";
+        for (Map.Entry<Integer, String> entry : wideLayout.utilityColumnCodes().entrySet()) {
+            int colIdx = entry.getKey();
+            String amountCell = colIdx < cols.size() ? cols.get(colIdx) : "";
+            if (!amountCell.isEmpty()) {
+                rows.add(new RawImportRow(rowNum, c0, entry.getValue(), amountCell, note));
+            }
         }
     }
 
@@ -676,11 +811,14 @@ public class UtilityService {
     private static char detectCsvDelimiter(String line) {
         int commas = 0;
         int semis = 0;
+        int tabs = 0;
         for (int i = 0; i < line.length(); i++) {
             char ch = line.charAt(i);
             if (ch == ',') commas++;
             else if (ch == ';') semis++;
+            else if (ch == '\t') tabs++;
         }
+        if (tabs > commas && tabs > semis) return '\t';
         return semis > commas ? ';' : ',';
     }
 

@@ -34,6 +34,9 @@ public class FeeTypeService {
         if (!"BAT_BUOC".equals(loai.getLoaiThu())) {
             throw new BusinessException("Khoản tự nguyện không có đơn giá cố định");
         }
+        if ("NGUNG".equals(loai.getTrangThai())) {
+            throw new BusinessException("Khoản thu đã ngừng áp dụng, không thể cập nhật đơn giá");
+        }
         if ("THU_HO".equals(loai.getCachTinh()) || "THEO_CHI_SO".equals(loai.getCachTinh())) {
             throw new BusinessException("Khoản thu hộ không có đơn giá cố định");
         }

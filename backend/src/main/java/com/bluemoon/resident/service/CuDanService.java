@@ -7,6 +7,8 @@ import com.bluemoon.common.exception.NotFoundException;
 import com.bluemoon.resident.dto.*;
 import com.bluemoon.resident.entity.*;
 import com.bluemoon.resident.repository.*;
+import com.bluemoon.vehicle.entity.PhuongTien;
+import com.bluemoon.vehicle.repository.PhuongTienRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,7 @@ public class CuDanService {
     private final ThanhVienBQTRepository thanhVienBQTRepository;
     private final CanHoService canHoService;
     private final CanHoRepository canHoRepository;
+    private final PhuongTienRepository phuongTienRepository;
 
     @Transactional(readOnly = true)
     public List<NhanKhauResponse> search(String keyword, String maCanHo, Boolean dangCuTru) {
@@ -175,6 +178,21 @@ public class CuDanService {
 
                     canHo.setTrangThai("TRONG");
                     canHoRepository.save(canHo);
+
+                    // Tự động ngừng gửi các phương tiện đang gửi của hộ khi toàn bộ hộ chuyển đi
+                    List<PhuongTien> activeVehicles = phuongTienRepository
+                            .findByMaHGDAndTrangThai(hgd.getMaHGD(), "DANG_GUI");
+                    if (activeVehicles != null && !activeVehicles.isEmpty()) {
+                        for (PhuongTien pt : activeVehicles) {
+                            LocalDate endDate = request.ngayBienDong();
+                            if (pt.getNgayBatDauGui() != null && endDate.isBefore(pt.getNgayBatDauGui())) {
+                                endDate = pt.getNgayBatDauGui();
+                            }
+                            pt.setNgayKetThucGui(endDate);
+                            pt.setTrangThai("NGUNG_GUI");
+                        }
+                        phuongTienRepository.saveAll(activeVehicles);
+                    }
                 }
 
                 BienDongNhanKhau bd = new BienDongNhanKhau();

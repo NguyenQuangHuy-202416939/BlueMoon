@@ -3,6 +3,7 @@ package com.bluemoon.resident.service;
 import com.bluemoon.account.repository.ThanhVienBQTRepository;
 import com.bluemoon.resident.entity.NhanKhau;
 import com.bluemoon.resident.repository.*;
+import com.bluemoon.vehicle.repository.PhuongTienRepository;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ class CuDanExportTest {
     @Mock ThanhVienBQTRepository thanhVienBQTRepository;
     @Mock CanHoService canHoService;
     @Mock CanHoRepository canHoRepository;
+    @Mock PhuongTienRepository phuongTienRepository;
     @InjectMocks CuDanService service;
 
     @Test
