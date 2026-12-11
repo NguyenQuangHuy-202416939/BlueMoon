@@ -129,12 +129,24 @@ export function ProfileSection({ user, onPasswordChanged }: ProfileSectionProps)
           <div className="bg-[#F2EDE4] border-b border-[#D8CFC0] px-6 py-4">
             <h3 className="text-base font-bold text-[#092E2F]">Thông tin tài khoản</h3>
             <p className="text-xs text-[#57534E] mt-0.5">
-              Thông tin định danh thành viên Ban Quản trị
+              {user.vaiTro === 'CU_DAN'
+                ? 'Thông tin định danh tài khoản Cổng Cư dân theo hộ gia đình'
+                : 'Thông tin định danh thành viên Ban Quản trị'}
             </p>
           </div>
           <div className="p-6">
             <dl className="divide-y divide-[#E5E0D8] text-sm">
-              <InfoRow label="Mã thành viên" value={user.maTV} mono />
+              <InfoRow
+                label={user.vaiTro === 'CU_DAN' ? 'Mã tài khoản' : 'Mã thành viên'}
+                value={user.maTV}
+                mono
+              />
+              {user.vaiTro === 'CU_DAN' && user.soCanHo && (
+                <InfoRow
+                  label="Căn hộ & Hộ gia đình"
+                  value={`Phòng ${user.soCanHo}${user.tenHo ? ` · ${user.tenHo}` : ''}${user.maHGD ? ` (${user.maHGD})` : ''}`}
+                />
+              )}
               <InfoRow label="Tên đăng nhập" value={`@${user.tenDangNhap}`} mono />
               <InfoRow label="Họ và tên" value={user.hoTen} />
               <InfoRow label="Email" value={user.email || 'Chưa cập nhật'} />

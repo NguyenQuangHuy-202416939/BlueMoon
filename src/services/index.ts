@@ -8,3 +8,5 @@ export { vehicleService } from './vehicleService';
 export { feeService } from './feeService';
 export { paymentService } from './paymentService';
 export { statisticsService } from './statisticsService';
+export { residentAccountService } from './residentAccountService';
+export { portalService } from './portalService';

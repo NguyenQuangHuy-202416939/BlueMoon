@@ -18,6 +18,7 @@ export const VAI_TRO_LABELS: Record<VaiTro, string> = {
   TRUONG_BQT: 'Trưởng Ban Quản trị',
   KE_TOAN: 'Kế toán',
   QUAN_LY_DAN_CU: 'Quản lý dân cư',
+  CU_DAN: 'Cư dân (Chủ hộ)',
 };
 
 export const VAI_TRO_CHART_COLORS: Record<VaiTro, string> = {
@@ -25,6 +26,7 @@ export const VAI_TRO_CHART_COLORS: Record<VaiTro, string> = {
   TRUONG_BQT: '#C9A25B',
   KE_TOAN: '#1E3A6D',
   QUAN_LY_DAN_CU: '#E06D2B',
+  CU_DAN: '#0891B2',
 };
 
 export const VAI_TRO_BADGES: Record<VaiTro, string> = {
@@ -32,6 +34,7 @@ export const VAI_TRO_BADGES: Record<VaiTro, string> = {
   TRUONG_BQT: 'bg-[#FDF4E3] text-[#8F6820] border-[#F2D69E]',
   KE_TOAN: 'bg-[#EBF0F8] text-[#1E3A6D] border-[#C5D3EB]',
   QUAN_LY_DAN_CU: 'bg-[#FDEEE7] text-[#B8501A] border-[#F3CBB6]',
+  CU_DAN: 'bg-[#E6F4F6] text-[#0E7490] border-[#B6E0E8]',
 };
 
 export const TRANG_THAI_LABELS: Record<TrangThaiTaiKhoan, string> = {

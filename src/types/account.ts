@@ -1,4 +1,4 @@
-export type VaiTro = 'ADMIN' | 'TRUONG_BQT' | 'KE_TOAN' | 'QUAN_LY_DAN_CU';
+export type VaiTro = 'ADMIN' | 'TRUONG_BQT' | 'KE_TOAN' | 'QUAN_LY_DAN_CU' | 'CU_DAN';
 
 export type TrangThaiTaiKhoan = 'HOAT_DONG' | 'BI_KHOA';
 
@@ -23,6 +23,9 @@ export interface MeResponse {
   soDienThoai: string | null;
   vaiTro: VaiTro;
   batBuocDoiMatKhau: boolean;
+  maHGD?: string | null;
+  soCanHo?: string | null;
+  tenHo?: string | null;
 }
 
 export interface ChangePasswordRequest {
@@ -60,5 +63,33 @@ export interface LockRequest {
 }
 
 export interface PasswordResetResponse {
+  matKhauTamThoi: string;
+}
+
+export interface ResidentAccountResponse {
+  maTKCuDan: string;
+  tenDangNhap: string;
+  maHGD: string;
+  tenHo: string;
+  trangThaiHo: string | null;
+  maCanHo: string | null;
+  soCanHo: string | null;
+  tang: number | null;
+  tenChuHo: string | null;
+  soDienThoaiChuHo: string | null;
+  emailChuHo: string | null;
+  trangThai: TrangThaiTaiKhoan;
+  batBuocDoiMatKhau: boolean;
+  ngayTao: string;
+  tongNo: number;
+}
+
+export interface CreateResidentAccountRequest {
+  maHGD: string;
+  tenDangNhap?: string;
+}
+
+export interface ResidentAccountCreatedResponse {
+  account: ResidentAccountResponse;
   matKhauTamThoi: string;
 }
