@@ -6,6 +6,7 @@ import com.bluemoon.account.dto.PasswordResetResponse;
 import com.bluemoon.account.entity.ThanhVienBQT;
 import com.bluemoon.account.entity.TrangThaiTaiKhoan;
 import com.bluemoon.account.entity.VaiTro;
+import com.bluemoon.account.repository.TaiKhoanCuDanRepository;
 import com.bluemoon.account.repository.ThanhVienBQTRepository;
 import com.bluemoon.account.service.AdminAccountService;
 import com.bluemoon.common.exception.BusinessException;
@@ -25,14 +26,16 @@ import static org.mockito.Mockito.*;
 class AdminAccountServiceTest {
 
     private ThanhVienBQTRepository repository;
+    private TaiKhoanCuDanRepository taiKhoanCuDanRepository;
     private PasswordEncoder encoder;
     private AdminAccountService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(ThanhVienBQTRepository.class);
+        taiKhoanCuDanRepository = mock(TaiKhoanCuDanRepository.class);
         encoder = new BCryptPasswordEncoder();
-        service = new AdminAccountService(repository, encoder);
+        service = new AdminAccountService(repository, taiKhoanCuDanRepository, encoder);
         when(repository.save(any(ThanhVienBQT.class))).thenAnswer(i -> i.getArgument(0));
     }
 
@@ -117,5 +120,14 @@ class AdminAccountServiceTest {
         when(repository.findById("BQT999")).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class, () -> service.setLocked("admin_dung", "BQT999", true));
+    }
+
+    @Test
+    void khongChoTaoTaiKhoanBQTVoiVaiTroCuDanHoacTrungUsernameCuDan() {
+        CreateAccountRequest badRole = new CreateAccountRequest("cudan_moi", "Cu Dan", null, null, VaiTro.CU_DAN);
+        assertThrows(BusinessException.class, () -> service.create(badRole));
+
+        when(taiKhoanCuDanRepository.existsByTenDangNhap("nguoi_moi")).thenReturn(true);
+        assertThrows(BusinessException.class, () -> service.create(requestMoi()));
     }
 }

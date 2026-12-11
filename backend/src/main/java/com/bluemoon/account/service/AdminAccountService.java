@@ -6,6 +6,8 @@ import com.bluemoon.account.dto.CreateAccountRequest;
 import com.bluemoon.account.dto.PasswordResetResponse;
 import com.bluemoon.account.entity.ThanhVienBQT;
 import com.bluemoon.account.entity.TrangThaiTaiKhoan;
+import com.bluemoon.account.entity.VaiTro;
+import com.bluemoon.account.repository.TaiKhoanCuDanRepository;
 import com.bluemoon.account.repository.ThanhVienBQTRepository;
 import com.bluemoon.common.exception.BusinessException;
 import com.bluemoon.common.exception.NotFoundException;
@@ -27,6 +29,7 @@ public class AdminAccountService {
     private static final int DO_DAI_MAT_KHAU = 12;
 
     private final ThanhVienBQTRepository repository;
+    private final TaiKhoanCuDanRepository taiKhoanCuDanRepository;
     private final PasswordEncoder passwordEncoder;
     private final SecureRandom random = new SecureRandom();
 
@@ -39,7 +42,11 @@ public class AdminAccountService {
 
     @Transactional
     public AccountCreatedResponse create(CreateAccountRequest request) {
-        if (repository.existsByTenDangNhap(request.tenDangNhap())) {
+        if (request.vaiTro() == VaiTro.CU_DAN) {
+            throw new BusinessException("Vui lòng dùng chức năng cấp tài khoản Cư dân cho hộ gia đình");
+        }
+        if (repository.existsByTenDangNhap(request.tenDangNhap())
+                || taiKhoanCuDanRepository.existsByTenDangNhap(request.tenDangNhap())) {
             throw new BusinessException("Tên đăng nhập đã tồn tại");
         }
 
