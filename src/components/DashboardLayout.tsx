@@ -6,6 +6,7 @@ import { BlueMoonLogo } from './ui/BlueMoonLogo';
 export type NavSection =
   | 'overview'
   | 'accounts'
+  | 'resident-accounts'
   | 'apartments'
   | 'residents'
   | 'temporary-residences'
@@ -13,6 +14,10 @@ export type NavSection =
   | 'fees'
   | 'payments'
   | 'statistics'
+  | 'portal-overview'
+  | 'portal-household'
+  | 'portal-bills'
+  | 'portal-payments'
   | 'profile';
 
 interface DashboardLayoutProps {
@@ -31,8 +36,13 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'overview', label: 'Tổng quan' },
+  { id: 'overview', label: 'Tổng quan', roles: ['ADMIN', 'TRUONG_BQT', 'KE_TOAN', 'QUAN_LY_DAN_CU'] },
   { id: 'accounts', label: 'Tài khoản BQT', roles: ['ADMIN'] },
+  {
+    id: 'resident-accounts',
+    label: 'Tài khoản cư dân',
+    roles: ['ADMIN', 'QUAN_LY_DAN_CU', 'TRUONG_BQT'],
+  },
   { id: 'apartments', label: 'Căn hộ', roles: ['QUAN_LY_DAN_CU', 'TRUONG_BQT'] },
   { id: 'residents', label: 'Cư dân & Biến động', roles: ['QUAN_LY_DAN_CU', 'TRUONG_BQT'] },
   {
@@ -44,6 +54,10 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'fees', label: 'Khoản thu & Thông báo', roles: ['KE_TOAN', 'TRUONG_BQT'] },
   { id: 'payments', label: 'Thu tiền & Công nợ', roles: ['KE_TOAN', 'TRUONG_BQT'] },
   { id: 'statistics', label: 'Thống kê', roles: ['KE_TOAN', 'TRUONG_BQT'] },
+  { id: 'portal-overview', label: 'Tổng quan căn hộ', roles: ['CU_DAN'] },
+  { id: 'portal-household', label: 'Thành viên & Xe', roles: ['CU_DAN'] },
+  { id: 'portal-bills', label: 'Hóa đơn & Công nợ', roles: ['CU_DAN'] },
+  { id: 'portal-payments', label: 'Phiếu thu & Đóng góp', roles: ['CU_DAN'] },
   { id: 'profile', label: 'Hồ sơ & Bảo mật' },
 ];
 
@@ -115,7 +129,9 @@ export function DashboardLayout({
           {/* Left: Brand */}
           <button
             type="button"
-            onClick={() => onSelectSection('overview')}
+            onClick={() =>
+              onSelectSection(user.vaiTro === 'CU_DAN' ? 'portal-overview' : 'overview')
+            }
             className="text-left shrink-0 cursor-pointer group transition-all duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
           >
             <BlueMoonLogo size="md" theme="dark" />
@@ -128,18 +144,27 @@ export function DashboardLayout({
           >
             {visibleItems.map((item) => {
               const active = activeSection === item.id;
+              const locked = user.batBuocDoiMatKhau && item.id !== 'profile';
               const compact = visibleItems.length > 6;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  disabled={locked}
+                  title={
+                    locked
+                      ? 'Vui lòng đổi mật khẩu tạm thời trước khi sử dụng hệ thống'
+                      : undefined
+                  }
                   onClick={() => onSelectSection(item.id)}
                   className={`rounded-full ${
                     compact ? 'px-3 py-1.5 text-[13px]' : 'px-4 py-1.5 text-sm'
-                  } whitespace-nowrap transition-all duration-200 ease-out active:scale-[0.97] cursor-pointer ${
-                    active
-                      ? 'bg-[#C9A25B] text-[#092E2F] font-bold shadow-sm'
-                      : 'text-[#F3EFE6]/85 hover:text-white hover:bg-white/10 font-medium'
+                  } whitespace-nowrap transition-all duration-200 ease-out active:scale-[0.97] ${
+                    locked
+                      ? 'text-[#F3EFE6]/35 cursor-not-allowed'
+                      : active
+                        ? 'bg-[#C9A25B] text-[#092E2F] font-bold shadow-sm cursor-pointer'
+                        : 'text-[#F3EFE6]/85 hover:text-white hover:bg-white/10 font-medium cursor-pointer'
                   }`}
                 >
                   {item.label}
@@ -150,7 +175,7 @@ export function DashboardLayout({
 
           {/* Right: + Thêm BQT & User Dark-Glass Chip */}
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            {isAdmin && (
+            {isAdmin && !user.batBuocDoiMatKhau && (
               <button
                 type="button"
                 onClick={onOpenCreateAccount}
@@ -183,7 +208,9 @@ export function DashboardLayout({
                     {user.hoTen}
                   </div>
                   <div className="font-mono text-[10px] text-[#E8CF98]/85 truncate leading-tight">
-                    {user.maTV}
+                    {user.vaiTro === 'CU_DAN' && user.soCanHo
+                      ? `Phòng ${user.soCanHo}`
+                      : user.maTV}
                   </div>
                 </div>
                 <svg
@@ -270,15 +297,19 @@ export function DashboardLayout({
         <div className="xl:hidden border-t border-white/10 px-4 py-2 flex items-center gap-1.5 overflow-x-auto">
           {visibleItems.map((item) => {
             const active = activeSection === item.id;
+            const locked = user.batBuocDoiMatKhau && item.id !== 'profile';
             return (
               <button
                 key={item.id}
                 type="button"
+                disabled={locked}
                 onClick={() => onSelectSection(item.id)}
-                className={`rounded-full px-3.5 py-1 text-xs whitespace-nowrap transition-all duration-200 ease-out active:scale-[0.97] cursor-pointer ${
-                  active
-                    ? 'bg-[#C9A25B] text-[#092E2F] font-bold'
-                    : 'bg-white/10 border border-white/15 text-[#F3EFE6] font-medium'
+                className={`rounded-full px-3.5 py-1 text-xs whitespace-nowrap transition-all duration-200 ease-out active:scale-[0.97] ${
+                  locked
+                    ? 'bg-white/5 border border-white/10 text-[#F3EFE6]/35 cursor-not-allowed'
+                    : active
+                      ? 'bg-[#C9A25B] text-[#092E2F] font-bold cursor-pointer'
+                      : 'bg-white/10 border border-white/15 text-[#F3EFE6] font-medium cursor-pointer'
                 }`}
               >
                 {item.label}

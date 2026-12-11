@@ -76,7 +76,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             <div className="mt-4 mb-3 h-px w-20 bg-gradient-to-r from-transparent via-[#C9A25B]/70 to-transparent" />
             <h1 className="text-xl font-bold text-[#092E2F] tracking-tight">Đăng nhập hệ thống</h1>
             <p className="text-xs sm:text-sm text-[#57534E] mt-1">
-              Cổng quản trị nội bộ dành cho Ban Quản trị chung cư
+              Cổng Ban Quản trị &amp; Cư dân chung cư BlueMoon
             </p>
           </div>
 
@@ -103,7 +103,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                 autoComplete="username"
                 value={tenDangNhap}
                 onChange={(e) => setTenDangNhap(e.target.value)}
-                placeholder="Ví dụ: admin_dung"
+                placeholder="Ví dụ: admin_dung hoặc cudan_501"
                 className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2.5 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#0B3B3C] focus:outline-none focus:ring-2 focus:ring-[#0B3B3C]/15 transition-colors"
               />
             </div>
