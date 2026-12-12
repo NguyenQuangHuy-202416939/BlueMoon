@@ -786,11 +786,11 @@ export function ResidentPortalSection({ section, onNavigate }: ResidentPortalSec
               <table className="w-full divide-y divide-[#E2DACB] text-sm">
                 <thead className="bg-[#113C3D] text-left text-[11px] font-semibold uppercase tracking-wider text-[#F3EFE6]">
                   <tr>
-                    <th className="px-4 py-3">Mã phiếu thu</th>
+                    <th className="px-4 py-3">Đợt thu / Mã phiếu thu</th>
                     <th className="px-3 py-3">Thời gian nộp</th>
                     <th className="px-3 py-3">Hình thức / Thu ngân</th>
                     <th className="px-3 py-3 text-right">Tổng nộp</th>
-                    <th className="px-3 py-3 text-right">Nợ sau thu</th>
+                    <th className="px-3 py-3 text-right">Nợ sau thu (đợt này)</th>
                     <th className="px-4 py-3 text-right">Phiếu thu PDF</th>
                   </tr>
                 </thead>
@@ -810,9 +810,17 @@ export function ResidentPortalSection({ section, onNavigate }: ResidentPortalSec
                     payments!.thanhToan.map((pt) => (
                       <tr key={pt.maTT} className="odd:bg-[#FCFBF8] even:bg-[#F4EFE6]">
                         <td className="px-4 py-3">
-                          <div className="font-mono font-bold text-[#092E2F]">{pt.maTT}</div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-[#092E2F]">{pt.dotThu}</span>
+                            {pt.chiTietDotThu && (
+                              <span className="inline-flex rounded-full border border-[#F2D69E] bg-[#FDF4E3] px-2 py-0.5 text-[10px] font-medium text-[#8F6820]">
+                                {pt.chiTietDotThu}
+                              </span>
+                            )}
+                          </div>
+                          <div className="font-mono text-xs text-[#57534E] mt-0.5">{pt.maTT}</div>
                           {pt.ghiChu && (
-                            <div className="text-xs text-[#78716C] max-w-[240px] truncate">
+                            <div className="text-[11px] text-[#78716C] max-w-[260px] truncate">
                               {pt.ghiChu}
                             </div>
                           )}
@@ -834,15 +842,19 @@ export function ResidentPortalSection({ section, onNavigate }: ResidentPortalSec
                           </div>
                         </td>
                         <td className="px-3 py-3 text-right font-mono text-xs whitespace-nowrap">
-                          <span
-                            className={
-                              pt.noConLaiSauThu > 0
-                                ? 'font-semibold text-[#BE314F]'
-                                : 'text-[#0B5A48]'
-                            }
-                          >
-                            {formatVnd(pt.noConLaiSauThu)}
-                          </span>
+                          {pt.noConLaiSauThu == null ? (
+                            <span className="text-[#78716C]">—</span>
+                          ) : (
+                            <span
+                              className={
+                                pt.noConLaiSauThu > 0
+                                  ? 'font-semibold text-[#BE314F]'
+                                  : 'text-[#0B5A48] font-medium'
+                              }
+                            >
+                              {formatVnd(pt.noConLaiSauThu)}
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
@@ -965,92 +977,199 @@ export function ResidentPortalSection({ section, onNavigate }: ResidentPortalSec
             </div>
 
             <div className="p-6 overflow-y-auto space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="rounded-xl border border-[#D8CFC0] bg-[#F2EDE4] p-3">
-                  <div className="text-[11px] text-[#57534E]">Tổng thông báo</div>
-                  <div className="font-mono text-base font-bold text-[#092E2F]">
-                    {formatVnd(selectedNoticeDetail.thongBao.tongSoTien)}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-[#B3DEC9] bg-[#E6F4EE] p-3">
-                  <div className="text-[11px] text-[#57534E]">Đã nộp cho kỳ này</div>
-                  <div className="font-mono text-base font-bold text-[#0B5A48]">
-                    {formatVnd(selectedNoticeDetail.daNopKyNay)}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-[#F1C4CC] bg-[#FBECEF] p-3">
-                  <div className="text-[11px] text-[#57534E]">Còn nợ kỳ này</div>
-                  <div className="font-mono text-base font-bold text-[#BE314F]">
-                    {formatVnd(selectedNoticeDetail.conNoKyNay)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-[#D8CFC0] overflow-hidden">
-                <table className="w-full divide-y divide-[#E2DACB] text-xs sm:text-sm">
-                  <thead className="bg-[#113C3D] text-left text-[11px] font-semibold uppercase tracking-wider text-[#F3EFE6]">
-                    <tr>
-                      <th className="px-3.5 py-2.5">Khoản thu / Diễn giải</th>
-                      <th className="px-3 py-2.5 text-right">SL / Đơn giá</th>
-                      <th className="px-3 py-2.5 text-right">Thành tiền</th>
-                      <th className="px-3.5 py-2.5 text-right">Đã nộp</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5DEC9]">
-                    {selectedNoticeDetail.cacDong.map((line, idx) => (
-                      <tr key={idx} className="odd:bg-[#FCFBF8] even:bg-[#F4EFE6]">
-                        <td className="px-3.5 py-2.5 font-medium text-[#1C1917]">{line.moTa}</td>
-                        <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E] whitespace-nowrap">
-                          {line.soLuong != null && line.donGia != null
-                            ? `${line.soLuong} ${line.donVi ?? ''} × ${formatVnd(line.donGia)}`
-                            : '—'}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-[#092E2F] whitespace-nowrap">
-                          {formatVnd(line.thanhTien)}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right font-mono text-[#0B5A48] whitespace-nowrap">
-                          {line.daThanhToan != null ? formatVnd(line.daThanhToan) : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {(selectedNoticeDetail.lichSuThu?.length ?? 0) > 0 && (
-                <div className="space-y-2">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#57534E]">
-                    Phiếu thu liên quan
-                  </h4>
-                  <div className="space-y-1.5">
-                    {(selectedNoticeDetail.lichSuThu ?? []).map((item, idx) => (
-                      <div
-                        key={`${item.maTT}-${idx}`}
-                        className="rounded-xl border border-[#E2DACB] bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
-                      >
-                        <div>
-                          <span className="font-mono font-bold text-[#092E2F]">{item.maTT}</span>
-                          <span className="text-[#78716C] ml-2">
-                            {formatDateTime(item.ngayNop)} · {formatPaymentMethod(item.hinhThucTT)}
-                          </span>
+              {(() => {
+                const tb = selectedNoticeDetail.thongBao;
+                const noCuLucLap = tb.noCuTonDong ?? 0;
+                const daNopKyNay = selectedNoticeDetail.daNopKyNay ?? 0;
+                const conNoKyNay =
+                  selectedNoticeDetail.conNoKyNay ?? Math.max(0, tb.tienPhatSinhKyNay - daNopKyNay);
+                const noCuConLaiChoTB =
+                  noCuLucLap > 0
+                    ? Math.max(
+                        0,
+                        Math.min(
+                          noCuLucLap,
+                          selectedNoticeDetail.noCuConLaiHienTai ??
+                            Math.max(0, noCuLucLap - (selectedNoticeDetail.daTraNoCuSauLap ?? 0)),
+                        ),
+                      )
+                    : 0;
+                const daTraNoCuChoTB = Math.max(0, noCuLucLap - noCuConLaiChoTB);
+                const tongDaNop = daNopKyNay + daTraNoCuChoTB;
+                const conNo = conNoKyNay + noCuConLaiChoTB;
+                return (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="rounded-xl border border-[#B3DEC9] bg-[#E6F4EE] p-3.5">
+                        <div className="text-[11px] font-semibold text-[#0B5A48]">Đã nộp</div>
+                        <div className="mt-0.5 font-mono text-lg font-bold text-[#0B5A48]">
+                          {formatVnd(tongDaNop)}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-[#0B5A48]">
-                            {formatVnd(item.soTienGach)}
+                        <div className="text-[11px] text-[#44403C] mt-0.5">
+                          Trên tổng thông báo{' '}
+                          <span className="font-mono font-semibold text-[#092E2F]">
+                            {formatVnd(tb.tongSoTien)}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleReceiptPdf(item.maTT, 'open')}
-                            className="rounded-md border border-[#C9A25B] bg-[#FDF4E3] hover:bg-[#C9A25B] px-2 py-0.5 text-[11px] font-semibold text-[#092E2F] cursor-pointer"
-                          >
-                            PDF
-                          </button>
+                          {daTraNoCuChoTB > 0
+                            ? ` (gồm ${formatVnd(daTraNoCuChoTB)} nợ kỳ trước)`
+                            : ''}
                         </div>
                       </div>
-                    ))}
+                      <div
+                        className={`rounded-xl border p-3.5 ${
+                          conNo > 0
+                            ? 'border-[#F1C4CC] bg-[#FBECEF]'
+                            : 'border-[#B3DEC9] bg-[#E6F4EE]'
+                        }`}
+                      >
+                        <div
+                          className={`text-[11px] font-semibold ${
+                            conNo > 0 ? 'text-[#BE314F]' : 'text-[#0B5A48]'
+                          }`}
+                        >
+                          Còn nợ
+                        </div>
+                        <div
+                          className={`mt-0.5 font-mono text-lg font-bold ${
+                            conNo > 0 ? 'text-[#BE314F]' : 'text-[#0B5A48]'
+                          }`}
+                        >
+                          {formatVnd(conNo)}
+                        </div>
+                        <div className="text-[11px] text-[#44403C] mt-0.5">
+                          {conNo === 0
+                            ? `Đã thanh toán đủ thông báo kỳ ${tb.kyThu}`
+                            : noCuConLaiChoTB > 0 && conNoKyNay > 0
+                              ? `Kỳ này ${formatVnd(conNoKyNay)} + nợ kỳ trước ${formatVnd(noCuConLaiChoTB)}`
+                              : noCuConLaiChoTB > 0
+                                ? `Còn nợ kỳ trước ${formatVnd(noCuConLaiChoTB)}`
+                                : `Còn thiếu thuộc kỳ ${tb.kyThu}`}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[#D8CFC0] overflow-hidden">
+                      <table className="w-full divide-y divide-[#E2DACB] text-xs sm:text-sm">
+                        <thead className="bg-[#113C3D] text-left text-[11px] font-semibold uppercase tracking-wider text-[#F3EFE6]">
+                          <tr>
+                            <th className="px-3.5 py-2.5">Khoản thu / Diễn giải</th>
+                            <th className="px-3 py-2.5 text-right">SL / Đơn giá</th>
+                            <th className="px-3 py-2.5 text-right">Thành tiền</th>
+                            <th className="px-3.5 py-2.5 text-right">Đã nộp</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#E5DEC9]">
+                          {selectedNoticeDetail.cacDong.map((line, idx) => {
+                            const isPrior = line.loai === 'NO_KY_TRUOC';
+                            const linePaid = isPrior
+                              ? (line.daThanhToan ?? daTraNoCuChoTB)
+                              : (line.daThanhToan ?? 0);
+                            return (
+                              <tr
+                                key={idx}
+                                className={
+                                  isPrior
+                                    ? 'bg-[#FDF4E3]/70'
+                                    : 'odd:bg-[#FCFBF8] even:bg-[#F4EFE6]'
+                                }
+                              >
+                                <td className="px-3.5 py-2.5 font-medium text-[#1C1917]">
+                                  {line.moTa}
+                                </td>
+                                <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E] whitespace-nowrap">
+                                  {line.soLuong != null && line.donGia != null
+                                    ? `${line.soLuong} ${line.donVi ?? ''} × ${formatVnd(line.donGia)}`
+                                    : '—'}
+                                </td>
+                                <td className="px-3 py-2.5 text-right font-mono font-semibold text-[#092E2F] whitespace-nowrap">
+                                  {formatVnd(line.thanhTien)}
+                                </td>
+                                <td className="px-3.5 py-2.5 text-right font-mono text-[#0B5A48] whitespace-nowrap">
+                                  {formatVnd(linePaid)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot className="bg-[#F2EDE4] border-t-2 border-[#D8CFC0] text-xs font-bold text-[#092E2F]">
+                          <tr>
+                            <td colSpan={2} className="px-3.5 py-2.5 uppercase tracking-wider">
+                              Tổng thông báo
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                              {formatVnd(tb.tongSoTien)}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right font-mono text-[#0B5A48] whitespace-nowrap">
+                              {formatVnd(tongDaNop)}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </>
+                );
+              })()}
+
+              {(() => {
+                const raw = selectedNoticeDetail.lichSuThu ?? [];
+                if (raw.length === 0) return null;
+                const byMaTT = new Map<
+                  string,
+                  { maTT: string; ngayNop: string; hinhThucTT: string; soTienGach: number }
+                >();
+                for (const item of raw) {
+                  const existing = byMaTT.get(item.maTT);
+                  if (existing) {
+                    existing.soTienGach += item.soTienGach ?? 0;
+                  } else {
+                    byMaTT.set(item.maTT, {
+                      maTT: item.maTT,
+                      ngayNop: item.ngayNop,
+                      hinhThucTT: item.hinhThucTT,
+                      soTienGach: item.soTienGach ?? 0,
+                    });
+                  }
+                }
+                const grouped = Array.from(byMaTT.values());
+                return (
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#57534E]">
+                      Lịch sử nộp tiền ({grouped.length} lần)
+                    </h4>
+                    <div className="space-y-1.5">
+                      {grouped.map((item, idx) => (
+                        <div
+                          key={item.maTT}
+                          className="rounded-xl border border-[#E2DACB] bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div>
+                            <span className="font-semibold text-[#092E2F] mr-2">
+                              Nộp lần {idx + 1}
+                            </span>
+                            <span className="font-mono font-bold text-[#092E2F]">{item.maTT}</span>
+                            <span className="text-[#78716C] ml-2">
+                              {formatDateTime(item.ngayNop)} ·{' '}
+                              {formatPaymentMethod(item.hinhThucTT)}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-[#0B5A48]">
+                              {formatVnd(item.soTienGach)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleReceiptPdf(item.maTT, 'open')}
+                              className="rounded-md border border-[#C9A25B] bg-[#FDF4E3] hover:bg-[#C9A25B] px-2 py-0.5 text-[11px] font-semibold text-[#092E2F] cursor-pointer"
+                            >
+                              PDF
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
           </div>
         </div>

@@ -430,9 +430,13 @@ export function TemporaryResidencesSection({ canEdit }: TemporaryResidencesSecti
                           <button
                             type="button"
                             onClick={() => setStatusTarget(item)}
-                            className="rounded-lg border border-[#F2D69E] bg-[#FDF4E3] px-2.5 py-1.5 text-xs font-medium text-[#8F6820] hover:bg-[#C9A25B] hover:text-[#092E2F] cursor-pointer transition-colors"
+                            className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                              item.trangThai === 'DA_HUY'
+                                ? 'border-[#B3DEC9] bg-[#E6F4EE] text-[#0B5A48] hover:bg-[#0B5A48] hover:text-white'
+                                : 'border-[#F1C4CC] bg-[#FBECEF] text-[#BE314F] hover:bg-[#BE314F] hover:text-white'
+                            }`}
                           >
-                            Đổi trạng thái
+                            {item.trangThai === 'DA_HUY' ? 'Khôi phục' : 'Hủy phiếu'}
                           </button>
                         </div>
                       </td>

@@ -88,11 +88,13 @@ export interface PortalBillsResponse {
 
 export interface PortalPaymentItem {
   maTT: string;
+  dotThu: string;
+  chiTietDotThu: string | null;
   ngayNop: string;
   soTien: number;
   hinhThucTT: string;
   ghiChu: string | null;
-  noConLaiSauThu: number;
+  noConLaiSauThu: number | null;
   tenNguoiXacNhan: string;
   soDongPhi: number;
   tongPhi: number;

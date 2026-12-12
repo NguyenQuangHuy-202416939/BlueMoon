@@ -6,7 +6,6 @@ import type {
   NhanKhauResponse,
   TamTruTamVangRequest,
   TamTruTamVangResponse,
-  TrangThaiKhaiBao,
 } from '../../types/resident';
 import {
   CCCD_REGEX,
@@ -17,6 +16,7 @@ import {
   TRANG_THAI_KHAI_BAO_LABELS,
 } from '../../constants/labels';
 import { getErrorMessage } from '../../utils/error';
+import { formatDate } from '../../utils/format';
 import { useToast } from '../ui/ToastProvider';
 
 function normalizeSearch(value: string): string {
@@ -35,8 +35,6 @@ function todayIso(): string {
   const local = new Date(now.getTime() - offset * 60_000);
   return local.toISOString().slice(0, 10);
 }
-
-const ALL_STATUSES: TrangThaiKhaiBao[] = ['HIEU_LUC', 'HET_HAN', 'DA_HUY'];
 
 export function CreateTemporaryResidenceModal({
   residents,
@@ -644,7 +642,9 @@ export function TemporaryResidenceStatusModal({
   onUpdated: (updated: TamTruTamVangResponse) => void;
 }) {
   const toast = useToast();
-  const [status, setStatus] = useState<TrangThaiKhaiBao>(record.trangThai);
+  const isCancelled = record.trangThai === 'DA_HUY';
+  const targetStatus = isCancelled ? 'HIEU_LUC' : 'DA_HUY';
+  const restoredPreviewStatus = record.ngayKetThuc < todayIso() ? 'HET_HAN' : 'HIEU_LUC';
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -654,11 +654,19 @@ export function TemporaryResidenceStatusModal({
     setSubmitting(true);
     try {
       const updated = await temporaryResidenceService.updateStatus(record.maKhaiBao, {
-        trangThai: status,
+        trangThai: targetStatus,
       });
-      toast.success(
-        `Đã cập nhật phiếu #${record.maKhaiBao} sang trạng thái ${TRANG_THAI_KHAI_BAO_LABELS[status]}`,
-      );
+      if (updated.trangThai === 'DA_HUY') {
+        toast.success(`Đã hủy phiếu #${record.maKhaiBao}`);
+      } else if (isCancelled && updated.trangThai === 'HET_HAN') {
+        toast.success(
+          `Đã khôi phục phiếu #${record.maKhaiBao} — trạng thái hiện tại: Hết hạn (đã quá ngày ${formatDate(updated.ngayKetThuc)}, dùng "Sửa hạn" nếu cần gia hạn)`,
+        );
+      } else {
+        toast.success(
+          `Đã khôi phục phiếu #${record.maKhaiBao} sang trạng thái ${TRANG_THAI_KHAI_BAO_LABELS[updated.trangThai]}`,
+        );
+      }
       onUpdated(updated);
     } catch (err) {
       const msg = getErrorMessage(err);
@@ -679,10 +687,13 @@ export function TemporaryResidenceStatusModal({
         <div className="px-6 py-4 border-b border-[#D8CFC0] flex items-center justify-between bg-[#F2EDE4]">
           <div>
             <h3 className="text-base font-bold text-[#092E2F]">
-              Cập nhật trạng thái phiếu #{record.maKhaiBao}
+              {isCancelled
+                ? `Khôi phục phiếu #${record.maKhaiBao}`
+                : `Hủy phiếu #${record.maKhaiBao}`}
             </h3>
             <p className="text-xs text-[#57534E] mt-0.5">
-              {record.hoTen} ({LOAI_KHAI_BAO_LABELS[record.loaiKhaiBao]})
+              {record.hoTen} ({LOAI_KHAI_BAO_LABELS[record.loaiKhaiBao]}) · Hạn{' '}
+              {formatDate(record.ngayKetThuc)}
             </p>
           </div>
           <button
@@ -702,22 +713,33 @@ export function TemporaryResidenceStatusModal({
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
-              Trạng thái phiếu
-            </label>
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value as TrangThaiKhaiBao)}
-              className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2.5 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
-            >
-              {ALL_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {TRANG_THAI_KHAI_BAO_LABELS[st]}
-                </option>
-              ))}
-            </select>
-          </div>
+          {isCancelled ? (
+            <div className="rounded-xl border border-[#F2D69E] bg-[#FDF4E3] px-4 py-3 text-xs text-[#8F6820] space-y-1.5">
+              <p>
+                Phiếu đang ở trạng thái <strong>Đã hủy</strong>. Sau khi khôi phục, hệ thống sẽ tự
+                tính trạng thái theo ngày kết thúc{' '}
+                <strong className="font-mono">{formatDate(record.ngayKetThuc)}</strong>:
+              </p>
+              <p>
+                → Trạng thái sau khôi phục sẽ là{' '}
+                <strong>{TRANG_THAI_KHAI_BAO_LABELS[restoredPreviewStatus]}</strong>.
+                {restoredPreviewStatus === 'HET_HAN'
+                  ? ' Nếu muốn chuyển sang Hiệu lực, hãy bấm "Sửa hạn" sau khi khôi phục để gia hạn ngày kết thúc.'
+                  : ''}
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-[#F1C4CC] bg-[#FBECEF] px-4 py-3 text-xs text-[#BE314F] space-y-1.5">
+              <p>
+                Xác nhận chuyển phiếu <strong>#{record.maKhaiBao}</strong> sang trạng thái{' '}
+                <strong>Đã hủy</strong> (dùng khi lập nhầm hoặc hủy khai báo)?
+              </p>
+              <p className="text-[#57534E]">
+                Lưu ý: Trạng thái <em>Hiệu lực / Hết hạn</em> tự tính theo ngày kết thúc; nếu chỉ
+                muốn thay đổi thời hạn, hãy dùng nút <strong>Sửa hạn</strong>.
+              </p>
+            </div>
+          )}
 
           <div className="pt-1 flex justify-end gap-2.5">
             <button
@@ -725,14 +747,18 @@ export function TemporaryResidenceStatusModal({
               onClick={onClose}
               className="rounded-xl border border-[#D8CFC0] bg-white px-4 py-2 text-sm font-medium text-[#44403C] hover:bg-[#F2EDE4] cursor-pointer"
             >
-              Hủy
+              Đóng
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-[#0B3B3C] px-4 py-2 text-sm font-semibold text-white hover:bg-[#124E4F] disabled:opacity-60 cursor-pointer"
+              className={`rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 cursor-pointer ${
+                isCancelled
+                  ? 'bg-[#0B3B3C] hover:bg-[#124E4F]'
+                  : 'bg-[#BE314F] hover:bg-[#A32641]'
+              }`}
             >
-              {submitting ? 'Đang lưu...' : 'Xác nhận'}
+              {submitting ? 'Đang lưu...' : isCancelled ? 'Khôi phục phiếu' : 'Xác nhận hủy'}
             </button>
           </div>
         </form>
@@ -755,6 +781,8 @@ export function TemporaryResidenceEndDateModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const previewStatus = ngayKetThuc && ngayKetThuc < todayIso() ? 'HET_HAN' : 'HIEU_LUC';
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
@@ -773,7 +801,9 @@ export function TemporaryResidenceEndDateModal({
       const updated = await temporaryResidenceService.updateEndDate(record.maKhaiBao, {
         ngayKetThuc,
       });
-      toast.success(`Đã cập nhật ngày kết thúc phiếu #${record.maKhaiBao}`);
+      toast.success(
+        `Đã cập nhật ngày kết thúc phiếu #${record.maKhaiBao} → ${TRANG_THAI_KHAI_BAO_LABELS[updated.trangThai]}`,
+      );
       onUpdated(updated);
     } catch (err) {
       const msg = getErrorMessage(err);
@@ -797,7 +827,8 @@ export function TemporaryResidenceEndDateModal({
               Sửa ngày kết thúc phiếu #{record.maKhaiBao}
             </h3>
             <p className="text-xs text-[#57534E] mt-0.5">
-              {record.hoTen} ({LOAI_KHAI_BAO_LABELS[record.loaiKhaiBao]}) · Từ {record.ngayBatDau}
+              {record.hoTen} ({LOAI_KHAI_BAO_LABELS[record.loaiKhaiBao]}) · Từ{' '}
+              {formatDate(record.ngayBatDau)}
             </p>
           </div>
           <button
@@ -829,8 +860,16 @@ export function TemporaryResidenceEndDateModal({
               onChange={(e) => setNgayKetThuc(e.target.value)}
               className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3.5 py-2.5 text-sm text-[#1C1917] focus:border-[#0B3B3C] focus:outline-none"
             />
-            <p className="mt-1.5 text-[11px] text-[#78716C]">
-              Dùng để gia hạn thêm hoặc rút ngắn khi cư dân/khách về sớm hơn dự kiến.
+            <p className="mt-1.5 text-[11px] text-[#57534E]">
+              Trạng thái tự động tính theo ngày kết thúc mới:{' '}
+              <strong
+                className={
+                  previewStatus === 'HIEU_LUC' ? 'text-[#0B5A48]' : 'text-[#8F6820]'
+                }
+              >
+                {TRANG_THAI_KHAI_BAO_LABELS[previewStatus]}
+              </strong>
+              .
             </p>
           </div>
 

@@ -685,7 +685,7 @@ export function PeriodGenerateModal({
               Xem trước &amp; Phát hành thông báo thu
             </h3>
             <p className="text-xs text-[#57534E] mt-0.5">
-              Tính phí dịch vụ, quản lý, phí gửi xe đang hoạt động, khoản thu hộ (nếu đã nhập) và tổng hợp nợ cũ
+              Tính phí dịch vụ, quản lý, phí gửi xe đang hoạt động (tự động truy thu xe gửi giữa tháng trước chưa tính), khoản thu hộ và tổng hợp nợ cũ
             </p>
           </div>
           <button
@@ -861,23 +861,52 @@ export function NoticeDetailModal({
   }, [maTB, toast]);
 
   const tb = detail?.thongBao;
+  const noCuLucLap = tb?.noCuTonDong ?? 0;
   const daNopKyNay = detail?.daNopKyNay ?? 0;
   const conNoKyNay = detail?.conNoKyNay ?? (tb ? Math.max(0, tb.tienPhatSinhKyNay - daNopKyNay) : 0);
-  const tongNoHienTaiHo = detail?.tongNoHienTaiHo;
   const daTraNoCuSauLap = detail?.daTraNoCuSauLap ?? 0;
   const noCuConLaiHienTai = detail?.noCuConLaiHienTai;
-  const lichSuThu = detail?.lichSuThu ?? [];
-  const priorPaymentsAfterCount = lichSuThu.filter((p) => p.phamVi === 'NO_KY_TRUOC').length;
-  const hasPriorDebtChange =
-    tb !== undefined &&
-    tb.noCuTonDong > 0 &&
-    (daTraNoCuSauLap > 0 ||
-      (noCuConLaiHienTai !== undefined &&
-        Math.round(noCuConLaiHienTai) !== Math.round(tb.noCuTonDong)));
-  const snapshotMismatch =
-    tb !== undefined &&
-    tongNoHienTaiHo !== undefined &&
-    Math.round(tongNoHienTaiHo) !== Math.round(conNoKyNay + tb.noCuTonDong);
+  const noCuConLaiChoTB =
+    noCuLucLap > 0
+      ? Math.max(
+          0,
+          Math.min(
+            noCuLucLap,
+            noCuConLaiHienTai ?? Math.max(0, noCuLucLap - daTraNoCuSauLap),
+          ),
+        )
+      : 0;
+  const daTraNoCuChoTB = Math.max(0, noCuLucLap - noCuConLaiChoTB);
+  const tongDaNop = daNopKyNay + daTraNoCuChoTB;
+  const conNo = conNoKyNay + noCuConLaiChoTB;
+  const groupedPayments = (() => {
+    const raw = detail?.lichSuThu ?? [];
+    const byMaTT = new Map<
+      string,
+      {
+        maTT: string;
+        ngayNop: string;
+        hinhThucTT: string;
+        ghiChu: string | null;
+        soTienGach: number;
+      }
+    >();
+    for (const p of raw) {
+      const existing = byMaTT.get(p.maTT);
+      if (existing) {
+        existing.soTienGach += p.soTienGach ?? 0;
+      } else {
+        byMaTT.set(p.maTT, {
+          maTT: p.maTT,
+          ngayNop: p.ngayNop,
+          hinhThucTT: p.hinhThucTT,
+          ghiChu: p.ghiChu,
+          soTienGach: p.soTienGach ?? 0,
+        });
+      }
+    }
+    return Array.from(byMaTT.values());
+  })();
 
   function formatQuantityWithUnit(soLuong: number | null, donVi?: string | null): string {
     if (soLuong === null || soLuong === undefined) return '—';
@@ -935,98 +964,59 @@ export function NoticeDetailModal({
                     {TRANG_THAI_THONG_BAO_LABELS[tb.trangThai]}
                   </span>
                 </div>
-                <div className="rounded-xl border border-[#D8CFC0] bg-white p-3">
-                  <div className="text-[11px] text-[#78716C]">Phát sinh kỳ này</div>
-                  <div className="mt-1 font-mono text-sm font-bold text-[#092E2F]">
-                    {formatVnd(tb.tienPhatSinhKyNay)}
-                  </div>
-                  <div className="text-[10px] text-[#78716C] mt-0.5">
-                    Còn thiếu kỳ này: {formatVnd(conNoKyNay)}
-                  </div>
-                </div>
                 <div className="rounded-xl border border-[#F2D69E] bg-[#FDF4E3]/70 p-3">
-                  <div className="text-[11px] text-[#8F6820]">Tổng lúc lập ({formatDate(tb.ngayLap)})</div>
+                  <div className="text-[11px] text-[#8F6820]">Tổng thông báo</div>
                   <div className="mt-1 font-mono text-sm font-bold text-[#8F6820]">
                     {formatVnd(tb.tongSoTien)}
                   </div>
                   <div className="text-[10px] text-[#8F6820] mt-0.5">
-                    Gồm nợ cũ lúc lập: {formatVnd(tb.noCuTonDong)}
+                    Kỳ này {formatVnd(tb.tienPhatSinhKyNay)}
+                    {noCuLucLap > 0 ? ` + nợ cũ ${formatVnd(noCuLucLap)}` : ''}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#B3DEC9] bg-[#E6F4EE] p-3">
+                  <div className="text-[11px] text-[#0B5A48]">Đã nộp</div>
+                  <div className="mt-1 font-mono text-sm font-bold text-[#0B5A48]">
+                    {formatVnd(tongDaNop)}
+                  </div>
+                  <div className="text-[10px] text-[#44403C] mt-0.5">
+                    {daTraNoCuChoTB > 0
+                      ? `Kỳ này ${formatVnd(daNopKyNay)} + nợ cũ ${formatVnd(daTraNoCuChoTB)}`
+                      : `Đã nộp thuộc kỳ ${tb.kyThu}`}
                   </div>
                 </div>
                 <div
                   className={`rounded-xl border p-3 ${
-                    (tongNoHienTaiHo ?? 0) > 0
+                    conNo > 0
                       ? 'border-[#F1C4CC] bg-[#FBECEF]'
                       : 'border-[#B3DEC9] bg-[#E6F4EE]'
                   }`}
                 >
                   <div
                     className={`text-[11px] ${
-                      (tongNoHienTaiHo ?? 0) > 0 ? 'text-[#BE314F]' : 'text-[#0B5A48]'
+                      conNo > 0 ? 'text-[#BE314F]' : 'text-[#0B5A48]'
                     }`}
                   >
-                    Tổng nợ hiện tại của hộ
+                    Còn nợ
                   </div>
                   <div
                     className={`mt-1 font-mono text-sm font-bold ${
-                      (tongNoHienTaiHo ?? 0) > 0 ? 'text-[#BE314F]' : 'text-[#0B5A48]'
+                      conNo > 0 ? 'text-[#BE314F]' : 'text-[#0B5A48]'
                     }`}
                   >
-                    {formatVnd(tongNoHienTaiHo ?? conNoKyNay)}
+                    {formatVnd(conNo)}
                   </div>
                   <div className="text-[10px] text-[#57534E] mt-0.5">
-                    Số dư thực tế tính đến hiện tại
+                    {conNo === 0
+                      ? `Đã hoàn thành kỳ ${tb.kyThu}`
+                      : noCuConLaiChoTB > 0 && conNoKyNay > 0
+                        ? `Kỳ này ${formatVnd(conNoKyNay)} + nợ cũ ${formatVnd(noCuConLaiChoTB)}`
+                        : noCuConLaiChoTB > 0
+                          ? `Còn nợ kỳ trước ${formatVnd(noCuConLaiChoTB)}`
+                          : `Còn thiếu thuộc kỳ ${tb.kyThu}`}
                   </div>
                 </div>
               </div>
-
-              {(hasPriorDebtChange || snapshotMismatch) && (
-                <div className="rounded-xl border border-[#F2D69E] bg-[#FDF4E3] px-4 py-3 text-xs text-[#8F6820] space-y-2.5">
-                  <div>
-                    <strong>Đối chiếu nợ kỳ trước:</strong> Mục <em>Nợ cũ lúc lập</em> (
-                    <span className="font-mono font-semibold">{formatVnd(tb.noCuTonDong)}</span>) là
-                    số dư chốt tại ngày lập thông báo{' '}
-                    <span className="font-mono font-semibold">{formatDate(tb.ngayLap)}</span>.
-                  </div>
-
-                  {hasPriorDebtChange && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                      <div className="rounded-lg bg-white/80 border border-[#F2D69E]/80 px-3 py-2">
-                        <div className="text-[10px] uppercase tracking-wider text-[#8F6820]">
-                          Nợ cũ lúc lập ({formatDate(tb.ngayLap)})
-                        </div>
-                        <div className="mt-0.5 font-mono text-sm font-bold text-[#092E2F]">
-                          {formatVnd(tb.noCuTonDong)}
-                        </div>
-                      </div>
-                      <div className="rounded-lg bg-white/80 border border-[#B3DEC9] px-3 py-2">
-                        <div className="text-[10px] uppercase tracking-wider text-[#0B5A48]">
-                          Trả thêm nợ cũ sau lập ({priorPaymentsAfterCount} lần)
-                        </div>
-                        <div className="mt-0.5 font-mono text-sm font-bold text-[#0B5A48]">
-                          − {formatVnd(daTraNoCuSauLap)}
-                        </div>
-                      </div>
-                      <div className="rounded-lg bg-white/80 border border-[#F1C4CC] px-3 py-2">
-                        <div className="text-[10px] uppercase tracking-wider text-[#BE314F]">
-                          Nợ kỳ trước còn hiện tại
-                        </div>
-                        <div className="mt-0.5 font-mono text-sm font-bold text-[#BE314F]">
-                          {formatVnd(noCuConLaiHienTai ?? Math.max(0, tb.noCuTonDong - daTraNoCuSauLap))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="text-[11px] text-[#785517]">
-                    Tổng nợ thực tế hiện tại của hộ ={' '}
-                    <span className="font-mono font-bold text-[#092E2F]">
-                      {formatVnd(tongNoHienTaiHo ?? 0)}
-                    </span>{' '}
-                    (không cộng trùng khoản đã nộp sau ngày lập).
-                  </div>
-                </div>
-              )}
 
               <div className="rounded-xl border border-[#D8CFC0] overflow-hidden">
                 <table className="w-full divide-y divide-[#E2DACB] text-sm">
@@ -1040,50 +1030,69 @@ export function NoticeDetailModal({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5DEC9]">
-                    {detail.cacDong.map((line, idx) => (
-                      <tr
-                        key={`${line.loai}-${idx}`}
-                        className={
-                          line.loai === 'NO_KY_TRUOC'
-                            ? 'bg-[#FDF4E3]/70'
-                            : 'odd:bg-[#FCFBF8] even:bg-[#F4EFE6]'
-                        }
-                      >
-                        <td className="px-4 py-2.5 text-xs font-medium text-[#1C1917]">
-                          {line.moTa}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E] whitespace-nowrap">
-                          {formatQuantityWithUnit(line.soLuong, line.donVi)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E]">
-                          {line.donGia !== null ? formatVnd(line.donGia) : '—'}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold text-[#092E2F]">
-                          {formatVnd(line.thanhTien)}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono text-xs text-[#0B5A48]">
-                          {line.daThanhToan !== null ? formatVnd(line.daThanhToan) : '—'}
-                        </td>
-                      </tr>
-                    ))}
+                    {detail.cacDong.map((line, idx) => {
+                      const isPrior = line.loai === 'NO_KY_TRUOC';
+                      const linePaid = isPrior
+                        ? (line.daThanhToan ?? daTraNoCuChoTB)
+                        : (line.daThanhToan ?? 0);
+                      return (
+                        <tr
+                          key={`${line.loai}-${idx}`}
+                          className={
+                            isPrior
+                              ? 'bg-[#FDF4E3]/70'
+                              : 'odd:bg-[#FCFBF8] even:bg-[#F4EFE6]'
+                          }
+                        >
+                          <td className="px-4 py-2.5 text-xs font-medium text-[#1C1917]">
+                            {line.moTa}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E] whitespace-nowrap">
+                            {formatQuantityWithUnit(line.soLuong, line.donVi)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-xs text-[#57534E]">
+                            {line.donGia !== null ? formatVnd(line.donGia) : '—'}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-xs font-semibold text-[#092E2F]">
+                            {formatVnd(line.thanhTien)}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-mono text-xs text-[#0B5A48]">
+                            {formatVnd(linePaid)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
+                  <tfoot className="bg-[#F2EDE4] border-t-2 border-[#D8CFC0] text-xs font-bold text-[#092E2F]">
+                    <tr>
+                      <td colSpan={3} className="px-4 py-2.5 uppercase tracking-wider">
+                        Tổng thông báo
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                        {formatVnd(tb.tongSoTien)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono text-[#0B5A48] whitespace-nowrap">
+                        {formatVnd(tongDaNop)}
+                      </td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
 
-              {/* Lịch sử các lần thu / gạch nợ liên quan */}
+              {/* Lịch sử các lần nộp tiền liên quan (gộp theo mã phiếu thu) */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-[#092E2F]">
-                    Lịch sử các lần thu / gạch nợ ({lichSuThu.length} đợt)
+                    Lịch sử nộp tiền ({groupedPayments.length} lần)
                   </h4>
-                  {lichSuThu.length > 0 && (
+                  {groupedPayments.length > 0 && (
                     <span className="text-[11px] text-[#57534E]">
-                      Hiển thị theo thứ tự thời gian nộp tiền (gồm cả lần trả nợ kỳ trước sau ngày lập)
+                      Mỗi lần nộp tương ứng 1 phiếu thu · Bấm PDF để xem chi tiết phân bổ
                     </span>
                   )}
                 </div>
 
-                {lichSuThu.length === 0 ? (
+                {groupedPayments.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-[#D8CFC0] bg-[#F2EDE4]/40 px-4 py-4 text-center text-xs text-[#78716C]">
                     Chưa có giao dịch thu tiền nào cho thông báo này.
                   </div>
@@ -1092,44 +1101,31 @@ export function NoticeDetailModal({
                     <table className="w-full divide-y divide-[#E2DACB] text-xs">
                       <thead className="bg-[#F2EDE4] text-left text-[11px] font-semibold uppercase tracking-wider text-[#44403C]">
                         <tr>
-                          <th className="px-3.5 py-2.5">Lần thu / Mã phiếu</th>
+                          <th className="px-3.5 py-2.5">Lần nộp / Mã phiếu</th>
                           <th className="px-3 py-2.5">Ngày nộp</th>
-                          <th className="px-3 py-2.5">Áp dụng cho</th>
                           <th className="px-3 py-2.5">Hình thức &amp; Ghi chú</th>
-                          <th className="px-3 py-2.5 text-right">Số tiền gạch</th>
+                          <th className="px-3 py-2.5 text-right">Số tiền đã nộp</th>
                           <th className="px-3.5 py-2.5 text-right">Phiếu</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E5DEC9]">
-                        {lichSuThu.map((pay, idx) => {
-                          const isPrior = pay.phamVi === 'NO_KY_TRUOC';
+                        {groupedPayments.map((pay, idx) => {
                           const methodLabel =
                             (HINH_THUC_TT_LABELS as Record<string, string>)[pay.hinhThucTT] ??
                             pay.hinhThucTT;
                           return (
                             <tr
-                              key={`${pay.maTT}-${pay.phamVi}-${pay.kyThuDuocTru}-${idx}`}
-                              className={isPrior ? 'bg-[#FDF4E3]/45' : 'odd:bg-[#FCFBF8] even:bg-[#F4EFE6]'}
+                              key={pay.maTT}
+                              className="odd:bg-[#FCFBF8] even:bg-[#F4EFE6]"
                             >
                               <td className="px-3.5 py-2.5 whitespace-nowrap">
-                                <div className="font-semibold text-[#092E2F]">Đợt {idx + 1}</div>
+                                <div className="font-semibold text-[#092E2F]">
+                                  Nộp lần {idx + 1}
+                                </div>
                                 <div className="font-mono text-[11px] text-[#78716C]">{pay.maTT}</div>
                               </td>
                               <td className="px-3 py-2.5 font-mono text-[11px] text-[#44403C] whitespace-nowrap">
                                 {formatDateTime(pay.ngayNop)}
-                              </td>
-                              <td className="px-3 py-2.5 whitespace-nowrap">
-                                <span
-                                  className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                                    isPrior
-                                      ? 'border-[#F2D69E] bg-[#FDF4E3] text-[#8F6820]'
-                                      : 'border-[#B3DEC9] bg-[#E6F4EE] text-[#0B5A48]'
-                                  }`}
-                                >
-                                  {isPrior
-                                    ? `Trừ nợ kỳ ${pay.kyThuDuocTru} (sau lập)`
-                                    : `Trừ kỳ ${pay.kyThuDuocTru}`}
-                                </span>
                               </td>
                               <td className="px-3 py-2.5 text-[#44403C]">
                                 <div className="font-medium text-[#1C1917]">{methodLabel}</div>
