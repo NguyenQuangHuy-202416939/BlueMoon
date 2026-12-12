@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -63,6 +64,26 @@ public interface KhoanPhaiThuRepository extends JpaRepository<KhoanPhaiThu, Long
     BigDecimal tongNoCuaHo(@Param("maHGD") String maHGD);
 
     List<KhoanPhaiThu> findByThongBaoThu_MaTBOrderByMaKPTAsc(String maTB);
+
+    boolean existsByMaPhuongTienAndThongBaoThu_DotThu_NamAndThongBaoThu_DotThu_Thang(
+            String maPhuongTien, Integer nam, Integer thang);
+
+    @Query("""
+        SELECT k FROM KhoanPhaiThu k
+        JOIN FETCH k.thongBaoThu tb
+        JOIN FETCH tb.dotThu d
+        JOIN FETCH k.loaiKhoanThu l
+        WHERE k.maKPT IN :maKPTs
+    """)
+    List<KhoanPhaiThu> findByMaKPTInWithNoticeAndPeriod(@Param("maKPTs") Collection<Long> maKPTs);
+
+    @Query("""
+        SELECT k FROM KhoanPhaiThu k
+        JOIN FETCH k.thongBaoThu tb
+        JOIN FETCH k.loaiKhoanThu l
+        WHERE tb.maTB IN :maTBs
+    """)
+    List<KhoanPhaiThu> findByMaTBInWithType(@Param("maTBs") Collection<String> maTBs);
 
     @Query("""
         SELECT k FROM KhoanPhaiThu k

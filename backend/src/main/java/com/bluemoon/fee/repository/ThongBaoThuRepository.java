@@ -18,6 +18,8 @@ public interface ThongBaoThuRepository extends JpaRepository<ThongBaoThu, String
 
     List<ThongBaoThu> findByDotThu_MaDT(String maDT);
 
+    boolean existsByMaHGDAndDotThu_NamAndDotThu_Thang(String maHGD, Integer nam, Integer thang);
+
     @Query(value = """
     SELECT t.maTB AS maTB, d.maDT AS maDT, d.kyThu AS kyThu, d.nam AS nam, d.thang AS thang, t.maHGD AS maHGD,
            h.tenHo AS tenHo, c.maCanHo AS maCanHo, c.soCanHo AS soCanHo,

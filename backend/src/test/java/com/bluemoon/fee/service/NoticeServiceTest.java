@@ -3,6 +3,7 @@ package com.bluemoon.fee.service;
 import com.bluemoon.common.exception.NotFoundException;
 import com.bluemoon.fee.dto.NoticeDetailResponse;
 import com.bluemoon.fee.entity.KhoanPhaiThu;
+import com.bluemoon.fee.entity.LoaiKhoanThu;
 import com.bluemoon.fee.repository.KhoanPhaiThuRepository;
 import com.bluemoon.fee.repository.NoticeRow;
 import com.bluemoon.fee.repository.ThongBaoThuRepository;
@@ -121,5 +122,44 @@ class NoticeServiceTest {
         assertEquals(1, res.lichSuThu().size());
         assertEquals("NO_KY_TRUOC", res.lichSuThu().get(0).phamVi());
         assertEquals("10/2026", res.lichSuThu().get(0).kyThuDuocTru());
+        // Dòng Nợ kỳ trước phải hiển thị luôn số tiền đã trả cho nợ cũ (630k - 430k = 200k)
+        assertEquals(0, new BigDecimal("200000").compareTo(res.cacDong().get(1).daThanhToan()));
+    }
+
+    @Test
+    void chiTiet_sapXepCacDongTheoThuTuGachNo() {
+        NoticeRow r = row("100000");
+        when(tbRepo.findRowByMaTB("TB_SORT")).thenReturn(Optional.of(r));
+
+        KhoanPhaiThu dien = khoanWithOrder(1L, "Tiền điện", "800000", 5);
+        KhoanPhaiThu dv = khoanWithOrder(2L, "Phí dịch vụ", "800000", 1);
+        KhoanPhaiThu internet = khoanWithOrder(3L, "Tiền internet", "500000", 7);
+        KhoanPhaiThu nuoc = khoanWithOrder(4L, "Tiền nước", "500000", 6);
+        KhoanPhaiThu ql = khoanWithOrder(5L, "Phí quản lý", "560000", 2);
+        KhoanPhaiThu xe = khoanWithOrder(6L, "Phí gửi xe máy", "70000", 3);
+
+        when(kptRepo.findByThongBaoThu_MaTBOrderByMaKPTAsc("TB_SORT"))
+                .thenReturn(List.of(dien, dv, internet, nuoc, ql, xe));
+
+        NoticeDetailResponse res = service.getDetail("TB_SORT");
+
+        assertEquals(List.of(
+                "Phí dịch vụ",
+                "Phí quản lý",
+                "Phí gửi xe máy",
+                "Tiền điện",
+                "Tiền nước",
+                "Tiền internet",
+                "Nợ kỳ trước (tại thời điểm lập thông báo)"
+        ), res.cacDong().stream().map(com.bluemoon.fee.dto.NoticeLineResponse::moTa).toList());
+    }
+
+    private KhoanPhaiThu khoanWithOrder(long maKPT, String moTa, String thanhTien, int thuTu) {
+        KhoanPhaiThu k = khoan(moTa, thanhTien);
+        k.setMaKPT(maKPT);
+        LoaiKhoanThu lkt = new LoaiKhoanThu();
+        lkt.setThuTuGachNo(thuTu);
+        k.setLoaiKhoanThu(lkt);
+        return k;
     }
 }

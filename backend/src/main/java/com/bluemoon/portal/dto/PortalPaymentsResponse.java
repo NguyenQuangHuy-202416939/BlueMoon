@@ -10,6 +10,8 @@ public record PortalPaymentsResponse(
 ) {
     public record PaymentItem(
             String maTT,
+            String dotThu,
+            String chiTietDotThu,
             LocalDateTime ngayNop,
             BigDecimal soTien,
             String hinhThucTT,

@@ -192,6 +192,9 @@ public final class ReceiptPdfGenerator {
         StringBuilder sb = new StringBuilder(nz(l.tenKhoan()));
         if (l.bienSoXe() != null && !l.bienSoXe().isBlank()) {
             sb.append(" - BS: ").append(l.bienSoXe().trim());
+            if (l.chiTiet() != null && !l.chiTiet().isBlank()) {
+                sb.append(" (").append(l.chiTiet().trim()).append(")");
+            }
         } else if (l.laThuHo()) {
             String lower = sb.toString().toLowerCase(Locale.ROOT);
             if (!lower.contains("thu hộ") && !lower.contains("thu ho")) {

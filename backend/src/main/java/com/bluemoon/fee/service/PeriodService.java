@@ -205,6 +205,9 @@ public class PeriodService {
     }
 
     private static String buildLineDescription(LoaiKhoanThu loai, FeeLine fee, DotThu dot) {
+        if (fee.moTaTuyChinh() != null && !fee.moTaTuyChinh().isBlank()) {
+            return fee.moTaTuyChinh().trim();
+        }
         String base = loai.getTenLKT();
         if (fee.moTaBoSung() != null && !fee.moTaBoSung().isBlank()) {
             base = base + " (" + fee.moTaBoSung().trim() + ")";

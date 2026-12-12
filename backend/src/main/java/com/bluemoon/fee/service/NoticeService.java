@@ -44,7 +44,14 @@ public class NoticeService {
         List<NoticeLineResponse> lines = new ArrayList<>();
         BigDecimal daNopKyNay = BigDecimal.ZERO;
         BigDecimal conNoKyNay = BigDecimal.ZERO;
-        for (KhoanPhaiThu k : khoanPhaiThuRepository.findByThongBaoThu_MaTBOrderByMaKPTAsc(maTB)) {
+        List<KhoanPhaiThu> items = new ArrayList<>(
+                khoanPhaiThuRepository.findByThongBaoThu_MaTBOrderByMaKPTAsc(maTB));
+        items.sort(Comparator
+                .comparing((KhoanPhaiThu k) -> k.getLoaiKhoanThu() != null ? k.getLoaiKhoanThu().getThuTuGachNo() : null,
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(KhoanPhaiThu::getMaKPT, Comparator.nullsLast(Comparator.naturalOrder())));
+
+        for (KhoanPhaiThu k : items) {
             BigDecimal thanhTien = k.getThanhTien() != null ? k.getThanhTien() : BigDecimal.ZERO;
             BigDecimal daThanhToan = k.getDaThanhToan() != null ? k.getDaThanhToan() : BigDecimal.ZERO;
             daNopKyNay = daNopKyNay.add(daThanhToan);
@@ -55,10 +62,6 @@ public class NoticeService {
             String donVi = k.getLoaiKhoanThu() != null ? donViTheoCachTinh(k.getLoaiKhoanThu().getCachTinh()) : null;
             lines.add(new NoticeLineResponse("PHI", k.getMoTa(), k.getSoLuong(), donVi, k.getDonGia(),
                     thanhTien, daThanhToan));
-        }
-        if (row.getNoCuTonDong() != null && row.getNoCuTonDong().signum() > 0) {
-            lines.add(new NoticeLineResponse("NO_KY_TRUOC", "Nợ kỳ trước (tại thời điểm lập thông báo)",
-                    null, null, null, row.getNoCuTonDong(), null));
         }
         BigDecimal tongNoHienTai = row.getMaHGD() != null
                 ? khoanPhaiThuRepository.tongNoCuaHo(row.getMaHGD())
@@ -82,12 +85,14 @@ public class NoticeService {
 
         BigDecimal daTraNoCuSauLap = BigDecimal.ZERO;
         BigDecimal noCuConLaiHienTai = BigDecimal.ZERO;
-        if (row.getMaHGD() != null && row.getNam() != null && row.getThang() != null) {
+        boolean hasPriorLookup = row.getMaHGD() != null && row.getNam() != null && row.getThang() != null;
+        boolean hasPriorDebtOnNotice = row.getNoCuTonDong() != null && row.getNoCuTonDong().signum() > 0;
+        if (hasPriorLookup) {
             BigDecimal priorRemain = khoanPhaiThuRepository.tongNoTruocKyCuaHo(
                     row.getMaHGD(), row.getNam(), row.getThang());
             noCuConLaiHienTai = priorRemain != null ? priorRemain : BigDecimal.ZERO;
 
-            if (row.getNgayLap() != null) {
+            if (hasPriorDebtOnNotice && row.getNgayLap() != null) {
                 List<KhoanPhaiThuRepository.NoticePaymentRow> priorAfter =
                         khoanPhaiThuRepository.findPriorDebtPaymentsAfter(
                                 row.getMaHGD(), row.getNam(), row.getThang(), row.getNgayLap().atStartOfDay());
@@ -103,6 +108,16 @@ public class NoticeService {
                     }
                 }
             }
+        }
+
+        if (hasPriorDebtOnNotice) {
+            BigDecimal daTraNoCuChoTB = null;
+            if (hasPriorLookup) {
+                BigDecimal noCuConLaiChoTB = noCuConLaiHienTai.min(row.getNoCuTonDong()).max(BigDecimal.ZERO);
+                daTraNoCuChoTB = row.getNoCuTonDong().subtract(noCuConLaiChoTB);
+            }
+            lines.add(new NoticeLineResponse("NO_KY_TRUOC", "Nợ kỳ trước (tại thời điểm lập thông báo)",
+                    null, null, null, row.getNoCuTonDong(), daTraNoCuChoTB));
         }
 
         lichSuThu.sort(Comparator

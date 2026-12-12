@@ -8,7 +8,10 @@ import com.bluemoon.common.exception.NotFoundException;
 import com.bluemoon.fee.dto.NoticeDetailResponse;
 import com.bluemoon.fee.dto.NoticeSummaryResponse;
 import com.bluemoon.fee.entity.DotThu;
+import com.bluemoon.fee.entity.KhoanPhaiThu;
+import com.bluemoon.fee.entity.ThongBaoThu;
 import com.bluemoon.fee.repository.DotThuRepository;
+import com.bluemoon.fee.repository.KhoanPhaiThuRepository;
 import com.bluemoon.fee.repository.NoticeRow;
 import com.bluemoon.fee.repository.ThongBaoThuRepository;
 import com.bluemoon.fee.service.NoticeService;
@@ -60,6 +63,7 @@ public class ResidentPortalService {
     private final PhuongTienRepository phuongTienRepository;
     private final TamTruTamVangRepository tamTruTamVangRepository;
     private final ThongBaoThuRepository thongBaoThuRepository;
+    private final KhoanPhaiThuRepository khoanPhaiThuRepository;
     private final ThanhToanRepository thanhToanRepository;
     private final ChiTietThanhToanRepository chiTietThanhToanRepository;
     private final DongGopRepository dongGopRepository;
@@ -239,9 +243,111 @@ public class ResidentPortalService {
         Map<String, List<ChiTietThanhToan>> feeByTT = feeDetails.stream()
                 .collect(Collectors.groupingBy(c -> c.getId().getMaTT()));
 
+        List<Long> kptIds = feeDetails.stream()
+                .map(c -> c.getId().getMaKPT())
+                .distinct()
+                .toList();
+        Map<Long, KhoanPhaiThu> kptMap = kptIds.isEmpty()
+                ? Map.of()
+                : khoanPhaiThuRepository.findByMaKPTInWithNoticeAndPeriod(kptIds).stream()
+                        .collect(Collectors.toMap(KhoanPhaiThu::getMaKPT, Function.identity()));
+
+        Set<String> touchedMaTBs = kptMap.values().stream()
+                .map(k -> k.getThongBaoThu().getMaTB())
+                .collect(Collectors.toSet());
+        Map<String, BigDecimal> totalBilledByTB = new HashMap<>();
+        if (!touchedMaTBs.isEmpty()) {
+            for (KhoanPhaiThu k : khoanPhaiThuRepository.findByMaTBInWithType(touchedMaTBs)) {
+                if (k.getLoaiKhoanThu() != null && "BAT_BUOC".equals(k.getLoaiKhoanThu().getLoaiThu())) {
+                    BigDecimal amount = k.getThanhTien() != null ? k.getThanhTien() : BigDecimal.ZERO;
+                    totalBilledByTB.merge(k.getThongBaoThu().getMaTB(), amount, BigDecimal::add);
+                }
+            }
+        }
+
         List<DongGop> donations = dongGopRepository.findByMaTTIn(maTTs);
         Map<String, List<DongGop>> donationByTT = donations.stream()
                 .collect(Collectors.groupingBy(DongGop::getMaTT));
+
+        List<String> dotIds = donations.stream().map(DongGop::getMaDT).distinct().toList();
+        Map<String, DotThu> dotMap = dotIds.isEmpty()
+                ? Map.of()
+                : dotThuRepository.findAllById(dotIds).stream()
+                        .collect(Collectors.toMap(DotThu::getMaDT, Function.identity()));
+
+        // Duyệt xuôi theo thời gian để tính chính xác nợ còn lại của ĐỢT ĐANG THU ngay sau mỗi phiếu thu
+        // (khắc phục cả dữ liệu seed cũ có NoConLaiSauThu = NULL và không cộng nhầm đợt chưa thu tới)
+        Comparator<ThongBaoThu> noticeOrder = Comparator
+                .comparing((ThongBaoThu tb) -> tb.getDotThu().getNam(), Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(tb -> tb.getDotThu().getThang(), Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ThongBaoThu::getMaTB);
+
+        List<ThanhToan> chronological = new ArrayList<>(payments);
+        chronological.sort(Comparator
+                .comparing(ThanhToan::getNgayNop, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ThanhToan::getMaTT, Comparator.nullsLast(Comparator.naturalOrder())));
+
+        Map<String, BigDecimal> cumulativePaidByTB = new HashMap<>();
+        Map<String, BigDecimal> periodDebtAfterByTT = new HashMap<>();
+        Map<String, String> dotThuLabelByTT = new HashMap<>();
+        Map<String, String> chiTietDotByTT = new HashMap<>();
+
+        for (ThanhToan tt : chronological) {
+            List<ChiTietThanhToan> lines = feeByTT.getOrDefault(tt.getMaTT(), List.of());
+            List<DongGop> ttDonations = donationByTT.getOrDefault(tt.getMaTT(), List.of());
+
+            Map<String, ThongBaoThu> noticesInReceipt = new LinkedHashMap<>();
+            for (ChiTietThanhToan line : lines) {
+                KhoanPhaiThu k = kptMap.get(line.getId().getMaKPT());
+                if (k == null || k.getThongBaoThu() == null) continue;
+                ThongBaoThu tb = k.getThongBaoThu();
+                noticesInReceipt.putIfAbsent(tb.getMaTB(), tb);
+                BigDecimal paid = line.getSoTienTra() != null ? line.getSoTienTra() : BigDecimal.ZERO;
+                cumulativePaidByTB.merge(tb.getMaTB(), paid, BigDecimal::add);
+            }
+
+            if (!noticesInReceipt.isEmpty()) {
+                List<ThongBaoThu> sortedNotices = noticesInReceipt.values().stream()
+                        .sorted(noticeOrder)
+                        .toList();
+                ThongBaoThu targetNotice = sortedNotices.get(sortedNotices.size() - 1);
+                BigDecimal totalTarget = totalBilledByTB.getOrDefault(targetNotice.getMaTB(), BigDecimal.ZERO);
+                BigDecimal paidSoFar = cumulativePaidByTB.getOrDefault(targetNotice.getMaTB(), BigDecimal.ZERO);
+                BigDecimal remaining = totalTarget.subtract(paidSoFar);
+                periodDebtAfterByTT.put(tt.getMaTT(), remaining.signum() > 0 ? remaining : BigDecimal.ZERO);
+
+                String mainPeriod = "Kỳ " + targetNotice.getDotThu().getKyThu();
+                dotThuLabelByTT.put(tt.getMaTT(), mainPeriod);
+
+                List<String> extraParts = new ArrayList<>();
+                if (sortedNotices.size() > 1) {
+                    String olderPeriods = sortedNotices.subList(0, sortedNotices.size() - 1).stream()
+                            .map(tb -> tb.getDotThu().getKyThu())
+                            .distinct()
+                            .collect(Collectors.joining(", "));
+                    extraParts.add("Gồm nợ cũ: " + olderPeriods);
+                }
+                if (!ttDonations.isEmpty()) {
+                    extraParts.add("Kèm đóng góp quỹ");
+                }
+                if (!extraParts.isEmpty()) {
+                    chiTietDotByTT.put(tt.getMaTT(), String.join(" · ", extraParts));
+                }
+            } else if (!ttDonations.isEmpty()) {
+                String fundNames = ttDonations.stream()
+                        .map(g -> {
+                            DotThu dt = dotMap.get(g.getMaDT());
+                            return dt != null ? dt.getTenDotThu() : g.getMaDT();
+                        })
+                        .distinct()
+                        .collect(Collectors.joining(", "));
+                dotThuLabelByTT.put(tt.getMaTT(), "Quỹ: " + fundNames);
+                periodDebtAfterByTT.put(tt.getMaTT(), null);
+            } else {
+                dotThuLabelByTT.put(tt.getMaTT(), "—");
+                periodDebtAfterByTT.put(tt.getMaTT(), tt.getNoConLaiSauThu());
+            }
+        }
 
         List<String> collectorIds = payments.stream()
                 .map(ThanhToan::getMaNguoiXacNhan)
@@ -266,24 +372,22 @@ public class ResidentPortalService {
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
                     return new PortalPaymentsResponse.PaymentItem(
                             tt.getMaTT(),
+                            dotThuLabelByTT.getOrDefault(tt.getMaTT(), "—"),
+                            chiTietDotByTT.get(tt.getMaTT()),
                             tt.getNgayNop(),
                             tt.getSoTien(),
                             tt.getHinhThucTT(),
                             tt.getGhiChu(),
-                            tt.getNoConLaiSauThu(),
-                            collectorNames.getOrDefault(tt.getMaNguoiXacNhan(), tt.getMaNguoiXacNhan()),
+                            periodDebtAfterByTT.get(tt.getMaTT()),
+                            tt.getMaNguoiXacNhan() != null
+                                    ? collectorNames.getOrDefault(tt.getMaNguoiXacNhan(), tt.getMaNguoiXacNhan())
+                                    : null,
                             lines.size(),
                             tongPhi,
                             tongGop
                     );
                 })
                 .toList();
-
-        List<String> dotIds = donations.stream().map(DongGop::getMaDT).distinct().toList();
-        Map<String, DotThu> dotMap = dotIds.isEmpty()
-                ? Map.of()
-                : dotThuRepository.findAllById(dotIds).stream()
-                        .collect(Collectors.toMap(DotThu::getMaDT, Function.identity()));
 
         List<PortalPaymentsResponse.DonationItem> donationItems = donations.stream()
                 .sorted(Comparator

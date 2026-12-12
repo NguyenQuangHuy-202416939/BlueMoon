@@ -34,7 +34,9 @@ import static org.mockito.Mockito.*;
 class VehicleFeeCalculatorTest {
 
     private final PhuongTienRepository ptRepo = mock(PhuongTienRepository.class);
-    private final VehicleFeeCalculator calculator = new VehicleFeeCalculator(ptRepo);
+    private final ThongBaoThuRepository tbRepoMock = mock(ThongBaoThuRepository.class);
+    private final KhoanPhaiThuRepository kptRepoMock = mock(KhoanPhaiThuRepository.class);
+    private final VehicleFeeCalculator calculator = new VehicleFeeCalculator(ptRepo, tbRepoMock, kptRepoMock);
 
     private static HoDangOResponse ho(String maHGD) {
         return new HoDangOResponse(maHGD, "Hộ A", "CH0501", "501", 5, new BigDecimal("65.50"), null, null);
@@ -154,5 +156,46 @@ class VehicleFeeCalculatorTest {
         assertEquals("PT002", carRow.getMaPhuongTien());
         assertEquals(0, new BigDecimal("1200000").compareTo(carRow.getThanhTien()));
         verify(tbRepo).save(any(ThongBaoThu.class));
+    }
+
+    @Test
+    void xeDangKyGiuaThangTruocChuaTinhPhiThiTuDongTruyThuVaoThangSau() {
+        DotThu dotT1 = new DotThu();
+        dotT1.setMaDT("DT202701");
+        dotT1.setNam(2027);
+        dotT1.setThang(1);
+        dotT1.setKyThu("01/2027");
+
+        // Xe đăng ký từ 2025 (không truy thu), xe mới gửi từ 15/12/2026 chưa bị tính T12 (truy thu T12),
+        // xe gửi từ 05/12/2026 nhưng đã tính T12 rồi (không truy thu trùng)
+        PhuongTien xeCu = pt("PT001", "29B1-111.11", "XE_MAY", LocalDate.of(2025, 3, 1));
+        PhuongTien xeGiuaThangChuaTinh = pt("PT015", "29B1-999.88", "XE_MAY", LocalDate.of(2026, 12, 15));
+        PhuongTien xeThangTruocDaTinh = pt("PT016", "29B1-888.77", "XE_MAY", LocalDate.of(2026, 12, 5));
+
+        when(ptRepo.findByMaHGDAndLoaiXeAndTrangThaiOrderByMaPhuongTienAsc("HGD001", "XE_MAY", "DANG_GUI"))
+                .thenReturn(List.of(xeCu, xeGiuaThangChuaTinh, xeThangTruocDaTinh));
+        when(tbRepoMock.existsByMaHGDAndDotThu_NamAndDotThu_Thang("HGD001", 2026, 12)).thenReturn(true);
+        when(kptRepoMock.existsByMaPhuongTienAndThongBaoThu_DotThu_NamAndThongBaoThu_DotThu_Thang("PT015", 2026, 12))
+                .thenReturn(false);
+        when(kptRepoMock.existsByMaPhuongTienAndThongBaoThu_DotThu_NamAndThongBaoThu_DotThu_Thang("PT016", 2026, 12))
+                .thenReturn(true);
+
+        List<FeeCalculator.FeeLine> lines = calculator.tinhNhieu(
+                ho("HGD001"), loai("LKT_XEMAY", "Phí gửi xe máy", "70000"), new BigDecimal("70000"), dotT1);
+
+        // 3 dòng kỳ 01/2027 + 1 dòng truy thu kỳ 12/2026 cho PT015 = 4 dòng
+        assertEquals(4, lines.size());
+        long backfillCount = lines.stream()
+                .filter(l -> l.moTaTuyChinh() != null && l.moTaTuyChinh().startsWith("Truy thu"))
+                .count();
+        assertEquals(1, backfillCount);
+
+        FeeCalculator.FeeLine backfill = lines.stream()
+                .filter(l -> l.moTaTuyChinh() != null)
+                .findFirst().orElseThrow();
+        assertEquals("PT015", backfill.maPhuongTien());
+        assertEquals("29B1-999.88", backfill.moTaBoSung());
+        assertEquals("Truy thu phí gửi xe máy (29B1-999.88) tháng 12/2026", backfill.moTaTuyChinh());
+        assertEquals(0, new BigDecimal("70000").compareTo(backfill.thanhTien()));
     }
 }

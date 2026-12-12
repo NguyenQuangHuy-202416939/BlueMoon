@@ -123,12 +123,20 @@ public class ReceiptService {
                 cacDong, dongGop, tongPhi, tongGop, tt.getSoTien(), tt.getNoConLaiSauThu());
     }
 
-    /** Trích chi tiết ngắn gọn cho dòng thu hộ (hoặc ghi chú bổ sung trong ngoặc) để in trên phiếu thu A5. */
+    /** Trích chi tiết ngắn gọn cho dòng thu hộ hoặc dòng truy thu phí gửi xe để in trên phiếu thu A5. */
     private static String resolveLineDetail(KhoanPhaiThu k, String bienSo, boolean laThuHo) {
+        String moTa = k.getMoTa();
         if (bienSo != null && !bienSo.isBlank()) {
+            if (moTa != null && moTa.trim().toLowerCase().startsWith("truy thu")) {
+                String trimmed = moTa.trim();
+                int idx = trimmed.toLowerCase().lastIndexOf("tháng ");
+                if (idx >= 0) {
+                    return "Truy thu " + trimmed.substring(idx + "tháng ".length()).trim();
+                }
+                return "Truy thu kỳ trước";
+            }
             return null; // Biển số đã được hiển thị riêng
         }
-        String moTa = k.getMoTa();
         if (moTa == null || moTa.isBlank()) {
             return null;
         }

@@ -27,10 +27,16 @@ public interface FeeCalculator {
             BigDecimal donGia,
             BigDecimal thanhTien,
             String maPhuongTien,
-            String moTaBoSung
+            String moTaBoSung,
+            String moTaTuyChinh
     ) {
         public FeeLine(BigDecimal soLuong, BigDecimal donGia, BigDecimal thanhTien) {
-            this(soLuong, donGia, thanhTien, null, null);
+            this(soLuong, donGia, thanhTien, null, null, null);
+        }
+
+        public FeeLine(BigDecimal soLuong, BigDecimal donGia, BigDecimal thanhTien,
+                       String maPhuongTien, String moTaBoSung) {
+            this(soLuong, donGia, thanhTien, maPhuongTien, moTaBoSung, null);
         }
     }
 }
