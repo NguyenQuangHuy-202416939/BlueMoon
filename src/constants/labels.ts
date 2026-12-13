@@ -88,14 +88,12 @@ export const LOAI_BIEN_DONG_LABELS: Record<string, string> = {
   CHUYEN_DEN: 'Chuyển đến',
   CHUYEN_DI: 'Chuyển đi',
   DOI_CHU_HO: 'Đổi chủ hộ',
-  NHAP_HO: 'Nhập hộ',
 };
 
 export const LOAI_BIEN_DONG_BADGES: Record<string, string> = {
   CHUYEN_DEN: 'bg-[#E6F4EE] text-[#0B5A48] border-[#B3DEC9]',
   CHUYEN_DI: 'bg-[#FBECEF] text-[#BE314F] border-[#F1C4CC]',
   DOI_CHU_HO: 'bg-[#FDF4E3] text-[#8F6820] border-[#F2D69E]',
-  NHAP_HO: 'bg-[#EBF0F8] text-[#1E3A6D] border-[#C5D3EB]',
 };
 
 export const LOAI_KHAI_BAO_LABELS: Record<LoaiKhaiBao, string> = {
