@@ -28,7 +28,7 @@ public class BienDongNhanKhau {
     @JoinColumn(name = "MaThanhVienBQT", nullable = false)
     private ThanhVienBQT nguoiGhiNhan;
 
-    // CHUYEN_DEN, CHUYEN_DI, NHAP_HO, TACH_HO, DOI_CHU_HO
+    // CHUYEN_DEN, CHUYEN_DI, DOI_CHU_HO
     @Column(name = "LoaiBienDong", nullable = false, length = 50)
     private String loaiBienDong;
 
