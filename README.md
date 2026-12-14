@@ -29,13 +29,11 @@ Lệnh này dùng cho cả lần đầu lẫn khi muốn reset dữ liệu về 
 
 ### 3. Cấu hình mật khẩu
 
-Tạo file .env trong backend y hệt .env.example rồi điền thông tin thật
-
 ```
 cd backend
-copy .env.example .env      (Windows cmd)
-cp .env.example .env        (Mac, Linux, Git Bash)
 ```
+
+Tạo file .env trong backend y hệt .env.example rồi điền thông tin thật
 
 Mở file .env và điền:
 
@@ -48,10 +46,22 @@ JWT_SECRET=<chuỗi ngẫu nhiên, ít nhất 32 ký tự>
 
 Trong thư mục backend:
 
+Windows cmd:
+
 ```
-mvnw spring-boot:run        (Windows cmd)
-.\mvnw spring-boot:run      (PowerShell) Nếu dùng terminal của VS Code thì dùng cái này
-./mvnw spring-boot:run      (Mac, Linux, Git Bash)
+mvnw spring-boot:run
+```
+
+PowerShell hoặc terminal VS Code:
+
+```
+.\mvnw spring-boot:run
+```
+
+Mac/Linux:
+
+```
+./mvnw spring-boot:run
 ```
 
 Thành công khi log có dòng "Started BluemoonApplication". Giữ nguyên cửa sổ này.
@@ -60,8 +70,9 @@ Thành công khi log có dòng "Started BluemoonApplication". Giữ nguyên cử
 
 Mở terminal mới(= Split Terminal):
 
+Ở thư mục BlueMoon:
+
 ```
-cd frontend
 npm install
 npm run dev
 ```
@@ -72,10 +83,6 @@ npm run dev
 
 Mở Google Chrome vào http://localhost:5173 và đăng nhập.
 
-- Frontend: http://localhost:5173
-- Backend: http://localhost:8080
-- MySQL: localhost:3306
-
 ## Tài khoản demo (mật khẩu: 123456)
 
 - admin_dung: ADMIN, tạo/khóa tài khoản, cấp lại mật khẩu, ...
@@ -83,3 +90,11 @@ Mở Google Chrome vào http://localhost:5173 và đăng nhập.
 - ketoan_lan: Kế toán, tạo khoản thu và thông báo, thu phí, thống kê, xuất phiếu PDF, ...
 - truongbqt_minh: Trưởng BQT, chỉ xem thống kê, tra cứu và xuất Excel, ...
 - cudan_502: Tài khoản chung cho hộ đó, có Mã hộ gia đình gắn vs token lúc đăng nhập, xem các thông tin về phương tiện, thu phí của hộ mình, ...
+
+## Lỗi thường gặp
+
+- Unknown database 'BlueMoonDB': chưa làm bước 2.
+- Access denied for user 'root': DB_PASSWORD trong .env sai.
+- Báo thiếu hoặc quá ngắn JWT_SECRET: điền chuỗi dài hơn (32 ký tự trở lên).
+- Port 8080 already in use: tắt chương trình đang dùng cổng 8080.
+- Đăng nhập trên web không được: backend chưa chạy, hoặc frontend không chạy ở cổng 5173.
